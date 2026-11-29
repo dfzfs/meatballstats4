@@ -65,3 +65,15 @@ test('on: a time skip the person wrote still goes for that reply', async () => {
     assert.match(n.now, /Time skip/);
     assert.doesNotMatch(n.state, /Before the time skip/);
 });
+
+test('on: the calendar does not name today\'s date, but a day the person marked still goes', async () => {
+    for (const share of [false, true]) {
+        const t = await setup({ apps: ['scene', 'calendar'], chat: CHAT() });
+        t.cfg.share = share;
+        t.record(0, [['date', '11월 25일'], ['time', 'evening']]);
+        const env = t.E.envOf('calendar');
+        const n = t.E.reg.get('calendar').note(t.state('calendar'), env);
+        const text = [...(n?.state ?? []), ...(n?.now ?? [])].join('\n');
+        if (share) assert.doesNotMatch(text, /today is/); else assert.match(text, /today is/);
+    }
+});
