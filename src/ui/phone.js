@@ -262,14 +262,14 @@ function clock() {
 function drawAsk(body) {
     body.innerHTML = `<div class="mb4-ask-h"><div class="mb4-ask-logo">😼</div><h3>어떤 롤플을 해요?</h3><p>하나만 골라 주세요. 거기 맞는 앱만 켜져요.<br>나중에 🛍 마켓에서 언제든 바꿀 수 있어요.</p></div>
         ${PRESETS.map((p) => `<button class="mb4-pick" data-preset="${p.id}"><span class="mb4-pick-ico">${p.icon}</span><span class="mb4-pick-t"><b>${p.name}</b><small>${p.desc}</small><span class="mb4-pick-apps">${p.apps.map((id) => `<i title="${esc(meta(id).name)}">${meta(id).icon}</i>`).join('')}</span></span></button>`).join('')}
-        <button class="mb4-btn ghost wide" data-preset="">직접 고를게요 (첫 화면에서 하나씩 켜요)</button>`;
+        <button class="mb4-btn ghost wide" data-preset="">직접 고를게요 (🛍 마켓에서 하나씩 받아요)</button>`;
     body.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
         const p = PRESETS.find((x) => x.id === b.dataset.preset);
         body.querySelectorAll('[data-preset]').forEach((x) => { x.disabled = true; });
         cfg().asked = true; saveCfg();
         for (const a of BUILTIN) if (R.isOn(a.id) && !p?.apps.includes(a.id) && p) await R.setApp(a.id, false);
         for (const id of p?.apps ?? []) await R.setApp(id, true);
-        go('home');
+        go(p ? 'home' : 'market');
     }));
 }
 
@@ -333,21 +333,23 @@ function drawHome(body) {
         const info = entryInfo(e), on = e.apps.filter((id) => R.isOn(id)), single = e.apps.length === 1;
         const line = chat && on.length ? liveLine(e, S) : '';
         const sub = line ? `<small class="mb4-ent-live">${esc(line)}</small>` : `<small>${esc(info.desc ?? '')}</small>`;
-        const right = single
-            ? `<label class="mb4-sw mb4-ent-sw" data-stop><input type="checkbox" data-app="${e.apps[0]}" ${on.length ? 'checked' : ''} aria-label="${esc(info.name)} 켜기"><i></i></label>`
-            : `<span class="mb4-ent-parts">${e.apps.map((id) => `<i class="${R.isOn(id) ? 'on' : ''}" title="${esc(meta(id)?.name ?? id)}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
-        return `<div class="mb4-ent${on.length ? ' on' : ''}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : `<span class="mb4-badge">${on.length} / ${e.apps.length}</span>`}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
+        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on" title="${esc(meta(id)?.name ?? id)}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
+        return `<div class="mb4-ent on" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
     };
-    const ext = R.externals().filter((a) => !homeOf(a.id));
+    const ext = R.externals().filter((a) => !homeOf(a.id) && R.isOn(a.id));
+    const got = shelf.entries.filter((e) => e.apps.some((id) => R.isOn(id)));
+    const notGot = BUILTIN.filter((a) => !R.isOn(a.id)).length + R.externals().filter((a) => !R.isOn(a.id)).length;
+    const door = `<div class="mb4-ent mb4-ent-market" data-go="market"><span class="mb4-app-ico" style="background:#ff9f0a">🛍</span><div class="mb4-ent-t"><b>마켓</b><small>앱 받기 · 지우기${notGot ? ` · 안 받은 앱 ${notGot}개` : ''}</small></div><span class="mb4-chev">›</span></div>`;
     const keys = E.reg.keys().length, every = Math.max(1, Number(cfg().every) || 1);
     body.innerHTML = `${hero()}
         ${E.paused() ? '<div class="mb4-banner">⏸ 멈춤 중이에요. AI에 아무것도 보내지 않아요.</div>' : ''}
         ${chat ? catchUp() : ''}
         ${chat ? loveNote() : ''}
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === shelfId ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(sh)}</small></button>`).join('')}</div>
-        <p class="mb4-lead">${esc(shelf.hint)} · 켠 것만 일해요.</p>
-        <div class="mb4-ents">${shelf.entries.map(entry).join('')}</div>
-        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}<small>${esc(a.desc ?? '')}</small></div><label class="mb4-sw mb4-ent-sw" data-stop><input type="checkbox" data-app="${a.id}" ${R.isOn(a.id) ? 'checked' : ''}><i></i></label></div>`).join('')}</div>` : ''}
+        <p class="mb4-lead">${esc(shelf.hint)} · 받은 앱만 보여요.</p>
+        ${got.length ? `<div class="mb4-ents">${got.map(entry).join('')}</div>` : kit.empty(shelf.icon, '이 칸에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}
+        <div class="mb4-ents">${door}</div>
+        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}<small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
@@ -403,10 +405,10 @@ async function onCatch(what) {
 function drawMarket(body) {
     const item = (a, on, ext) => `<div class="mb4-item${on ? ' on' : ''}">${icon(a)}
         <div class="mb4-item-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}${ext ? '<span class="mb4-badge">따로 깐 앱</span>' : ''}<small>${esc(a.desc ?? '')}</small></div>
-        <button class="mb4-get${on ? ' on' : ''}" data-app="${a.id}" data-on="${on ? 0 : 1}">${on ? '끄기' : '받기'}</button></div>`;
+        <button class="mb4-get${on ? ' on' : ''}" data-app="${a.id}" data-on="${on ? 0 : 1}">${on ? '지우기' : '받기'}</button></div>`;
     const ext = R.externals(), nOn = R.active().length, keys = R.engine.reg.keys().length;
-    body.innerHTML = `<div class="mb4-market-h"><b>켠 앱 ${nOn}개</b><span>${keys ? '답마다 AI 읽기 1번' : 'AI 추가 호출 없음'}</span></div>
-        <p class="mb4-lead">켠 앱만 일해요. 끈 앱은 AI에 아무것도 보내지 않아요. 「조금」 앱을 여러 개 켜도 답은 한 번만 읽어요.</p>
+    body.innerHTML = `<div class="mb4-market-h"><b>받은 앱 ${nOn}개</b><span>${keys ? '답마다 AI 읽기 1번' : 'AI 추가 호출 없음'}</span></div>
+        <p class="mb4-lead">받은 앱만 홈에 생기고 일해요. 지우면 폰에서 사라지고 AI에 아무것도 보내지 않아요. 그 앱이 적어 둔 내용은 남아 있어서, 다시 받으면 이어져요.</p>
         <div class="mb4-legend">${badge('zero')}AI를 더 안 불러요 ${badge('low')}답마다 조금 써요 ${badge('tap')}</div>
         ${SHELVES.map((g) => `<h5 class="mb4-sec">${g.icon} ${g.name} <small>${g.hint}</small></h5><div class="mb4-list">${g.entries.flatMap((e) => e.apps).map((id) => item(meta(id), R.isOn(id), false)).join('')}</div>`).join('')}
         <h5 class="mb4-sec">🧩 따로 깐 앱</h5>
@@ -415,7 +417,8 @@ function drawMarket(body) {
     body.querySelectorAll('[data-app]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true;
         const why = await R.setApp(b.dataset.app, b.dataset.on === '1');
-        if (why) toast(why.startsWith('key-taken') ? '다른 앱이 이미 같은 것을 읽고 있어서 켜지 못했어요.' : '앱을 켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning');
+        if (why) toast(why.startsWith('key-taken') ? '다른 앱이 이미 같은 것을 읽고 있어서 받지 못했어요.' : '앱을 받지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning');
+        else toast(b.dataset.on === '1' ? `${meta(b.dataset.app)?.icon ?? ''} ${meta(b.dataset.app)?.name ?? ''}을 받았어요. 홈에 생겼어요.` : '지웠어요. 홈에서 사라졌어요.');
         draw(true);
     }));
 }
@@ -472,7 +475,7 @@ function mountApp(body, id) {
     };
     body.innerHTML = `<div class="mb4-app mb4-app-${esc(id)}"></div>`;
     try { def.render(body.firstElementChild, api); }
-    catch (e) { console.warn(`[meatball] ${id} render`, e); body.innerHTML = kit.empty('⚠', `${def.name ?? id} 앱에서 오류가 났어요`, '앱을 업데이트하거나 🛍 마켓에서 꺼 주세요'); }
+    catch (e) { console.warn(`[meatball] ${id} render`, e); body.innerHTML = kit.empty('⚠', `${def.name ?? id} 앱에서 오류가 났어요`, '앱을 업데이트하거나 🛍 마켓에서 지워 주세요'); }
 }
 
 // ── one shelf entry: a single app, or several apps as inner tabs with a «한눈에» front page ──
@@ -481,8 +484,11 @@ const COST_WORD = { zero: '켜도 AI를 더 부르지 않아요.', tap: '켜 두
 let bondsMod = null;
 const EDITING = new Set();   // apps whose 「✏️ 고치기」 is pressed (until the phone is reloaded)
 function drawPage(body) {
-    const [, eid, tabRaw] = view.split(':'), e = entryOf(eid);
-    if (!e) { go('home'); return; }
+    const [, eid, tabRaw] = view.split(':'), e0 = entryOf(eid);
+    if (!e0) { go('home'); return; }
+    // only the apps that were got from 🛍 마켓 exist on the phone: the rest of the entry is not shown at all
+    const e = { ...e0, apps: e0.apps.filter((id) => R.isOn(id)) };
+    if (!e.apps.length) { body.innerHTML = `${kit.empty(e0.icon ?? meta(e0.apps[0])?.icon ?? '📦', '아직 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}<button class="mb4-btn wide" data-go="market">🛍 마켓 열기</button>`; return; }
     const multi = e.apps.length > 1;
     const tab = multi ? (e.apps.includes(tabRaw) ? tabRaw : e.front ? 'all' : e.apps[0]) : e.apps[0];
     // a page of several apps that is not a «한눈에» page: no tab row — the first app fills the page, the rest are in ⋯
@@ -505,25 +511,25 @@ const iga = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0) - 0xac00
 function appTab(box, id, multi) {
     const a = meta(id);
     if (!R.engine.reg.has(id)) {
-        box.innerHTML = `<div class="mb4-offcard">${icon(a)}<b>${esc(a?.name ?? id)}</b>${badge(a?.cost)}<p>${esc(a?.desc ?? '')}</p><button class="mb4-btn wide" data-turn>켜기</button>${kit.hint(COST_WORD[a?.cost] ?? COST_WORD.low)}</div>`;
+        box.innerHTML = `<div class="mb4-offcard">${icon(a)}<b>${esc(a?.name ?? id)}</b>${badge(a?.cost)}<p>${esc(a?.desc ?? '')}</p><button class="mb4-btn wide" data-turn>받기</button>${kit.hint(COST_WORD[a?.cost] ?? COST_WORD.low)}</div>`;
         box.querySelector('[data-turn]').addEventListener('click', async (ev) => { ev.target.disabled = true; const why = await R.setApp(id, true); if (why) toast('켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); });
         return;
     }
     const editing = EDITING.has(id);
     // a chat screen (📞 연락 · 💬 단체방) shows only the conversation: 고치기 · 끄기 go into ⋯
     const chatty = !!R.engine.reg.get(id)?.chat;
-    box.innerHTML = chatty ? '<div></div>' : `<div></div><div class="mb4-tabfoot">${badge(a?.cost)}<button class="mb4-btn ${editing ? '' : 'ghost '}sm" data-editmode>${editing ? '✔ 다 고쳤어요' : '✏️ 고치기'}</button><button class="mb4-link" data-turnoff>${multi ? `「${esc(a?.name ?? id)}」 끄기` : '끄기'}</button></div>`;
+    box.innerHTML = chatty ? '<div></div>' : `<div></div><div class="mb4-tabfoot">${badge(a?.cost)}<button class="mb4-btn ${editing ? '' : 'ghost '}sm" data-editmode>${editing ? '✔ 다 고쳤어요' : '✏️ 고치기'}</button><button class="mb4-link" data-turnoff>${multi ? `「${esc(a?.name ?? id)}」 지우기` : '지우기'}</button></div>`;
     mountApp(box.firstElementChild, id);
     // an app that leans on another one that is off says so, with a way to switch it on
     const miss = (a?.needs ?? []).filter(([nid]) => !R.isOn(nid));
     if (miss.length) {
-        box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 꺼져 있어요 — ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">켜기</button></div>`).join('')}</div>`);
-        box.querySelectorAll('[data-needon]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const why = await R.setApp(b.dataset.needon, true); if (why) toast('켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); }));
+        box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 없어요 — ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">받기</button></div>`).join('')}</div>`);
+        box.querySelectorAll('[data-needon]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const why = await R.setApp(b.dataset.needon, true); if (why) toast('받지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); }));
     }
     if (chatty) {
         menuItems = [...menuItems, { sec: '이 앱' },
             { icon: editing ? '✔' : '✏️', label: editing ? '다 고쳤어요' : '고치기', sub: '주고받은 말 · 요약을 직접 고쳐요', act: () => { if (EDITING.has(id)) EDITING.delete(id); else EDITING.add(id); draw(true); } },
-            { icon: '⏻', label: `「${a?.name ?? id}」 끄기`, act: async () => { await R.setApp(id, false); draw(true); } }];
+            { icon: '🗑', label: `「${a?.name ?? id}」 지우기`, sub: '🛍 마켓에서 다시 받을 수 있어요', act: async () => { await R.setApp(id, false); draw(true); } }];
         $('[data-more]').hidden = false;
     }
     // one 「✏️ 고치기」 for the whole app: every edit box of this app shows, already open; pressed again, they all go away

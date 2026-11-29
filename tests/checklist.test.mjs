@@ -117,3 +117,11 @@ test('🩺 점검 warns when the note to the main model gets long, naming the ap
     assert.equal(row.lv, 'mid');
     assert.match(row.sub, /메모 3000자/);
 });
+
+test('apps not got from 🛍 마켓 are not on the phone: home and pages list only got apps, and home has a door to the market', () => {
+    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+    assert.match(PH, /const got = shelf\.entries\.filter\(\(e\) => e\.apps\.some\(\(id\) => R\.isOn\(id\)\)\)/);
+    assert.match(PH, /const e = \{ \.\.\.e0, apps: e0\.apps\.filter\(\(id\) => R\.isOn\(id\)\) \}/);
+    assert.match(PH, /class="mb4-ent mb4-ent-market" data-go="market"/);
+    assert.doesNotMatch(PH, /mb4-ent-sw" data-stop/, 'no on/off switch on home');
+});
