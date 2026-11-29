@@ -461,6 +461,8 @@ function mountApp(body, id) {
             status: () => ({ ...E.stats, lastPrompt: undefined, lastAnswer: undefined, promptChars: E.stats.lastPrompt?.length ?? 0, apps: E.reg.list().map((a) => a.id), keys: E.reg.keys().map((k) => k.id), paused: E.paused(), unread: E.unreadCount(), version: VERSION, gen: '',
                 // note lines another app held back or changed on the way out (shown in the self-check)
                 share: !!cfg().share,
+                // how much other extensions put into the prompt (characters) — a big number usually means a memory extension
+                otherNote: (() => { try { return Object.entries(ctx().extensionPrompts ?? {}).filter(([k]) => !/^meatball/i.test(k)).reduce((n, [, v]) => n + String(v?.value ?? '').length, 0); } catch (e) { return 0; } })(),
                 // how long the note to the main model is now, and which apps make it long: [[app, chars], …] biggest first
                 ...(() => { try { const n = E.note(); return { noteChars: (n.state + n.now).length, noteBy: Object.entries(n.by ?? {}).map(([a, x]) => [a, [...x.state, ...x.now].join('').length]).sort((p, q) => q[1] - p[1]) }; } catch (e) { return { noteChars: 0, noteBy: [] }; } })(),
                 screened: (() => { try { return (E.note().screened ?? []).map((x) => ({ app: x.app, by: x.by, held: !x.to, line: x.to ?? '' })); } catch (e) { return []; } })() }),
@@ -614,7 +616,7 @@ function drawSet(body) {
     body.innerHTML = `
         ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
         ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '기억 · 요약 확장을 켜 두었을 때')}
-            ${kit.hint('요약 확장이 이미 AI에게 알려 주는 것(인물 소개 · 관계 단계 · 날짜와 장소 · 설정 카드 · 약속)은 미트볼이 따로 말하지 않아요. 폰 화면과 기록은 그대로예요. 돈 · 수치 · 생활 · 주사위 · 지시, 그리고 손으로 적은 메모 · 📌 늘 보내는 설정 · 오늘이 기한인 약속은 계속 보내요.')}
+            ${kit.hint('요약 확장이 이미 AI에게 알려 주는 것(인물 소개 · 관계 단계 · 지난 흐름 · 설정 카드 · 약속)은 미트볼이 따로 말하지 않아요. 지금 시간 · 장소 · 같이 있는 사람은 요약이 따라오기 전이라 한 줄로만 알려 줘요. 폰 화면과 기록은 그대로예요. 돈 · 수치 · 생활 · 주사위 · 지시, 그리고 손으로 적은 메모 · 📌 늘 보내는 설정 · 오늘이 기한인 약속은 계속 보내요.')}
             ${c.share ? kit.hint('요약 확장은 하나만 켜 주세요. 둘을 같이 켜면 같은 기억이 두 번 들어가요.') : ''}
             ${c.share && Math.max(1, Number(c.every) || 1) < 2 && keys.length ? '<button class="mb4-btn ghost wide" data-every="2">🍃 읽는 간격을 2답마다로 (AI 호출이 덜 겹쳐요)</button>' : ''}`)}
         ${kit.card('채팅 화면', `${sw('data-c="hud"', c.hud !== false, '입력창 위 상태 줄')}${sw('data-c="chips"', c.chips !== false, '답 밑 변화 딱지')}${sw('data-side', c.side === 'left', '폰을 왼쪽에 두기')}${sw('data-c="dock"', c.dock !== false, '채팅 옆에 붙이기', '넓은 화면에서 채팅을 가리지 않게 옆으로 비켜 줘요')}<label class="mb4-label">폰 너비 (옆에 붙일 때)</label><div class="mb4-seg">${[['s', '좁게'], ['m', '보통'], ['l', '넓게']].map(([v, n]) => `<button class="${(c.phoneW ?? 'm') === v ? 'on' : ''}" data-phonew="${v}">${n}</button>`).join('')}</div>`)}

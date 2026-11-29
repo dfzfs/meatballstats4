@@ -22,12 +22,15 @@ test('off: the note tells the date, the place and who people are, as before', as
     assert.match(n, /카페 주인/);
 });
 
-test('on: date · place · people · open promises stay home; money still goes', async () => {
+test('on: people · open promises stay home, the scene shrinks to one fresh line; money still goes', async () => {
     const t = await world(true), n = t.note();
-    assert.doesNotMatch(all(n), /Now: /);
+    assert.doesNotMatch(all(n), /Now: |day \d+ of the story|Story so far/);
     assert.doesNotMatch(all(n), /카페 주인/);
     assert.doesNotMatch(all(n), /Open promises/);
-    assert.ok(!n.by.scene && !n.by.people && !n.by.todo);
+    assert.ok(!n.by.people && !n.by.todo);
+    // a memory extension's record lags behind: one short line with the newest time and place still goes
+    assert.equal(n.by.scene.state.length, 1);
+    assert.match(n.by.scene.state[0], /^Newest scene.*11월 25일 evening \| 항구 > 카페 \| present: 도윤/);
     assert.ok(n.by.wallet, 'money is only counted here');
     // the screens are untouched: what was read is still kept
     assert.equal(t.state('scene').loc, '항구 > 카페');
@@ -76,4 +79,21 @@ test('on: the calendar does not name today\'s date, but a day the person marked 
         const text = [...(n?.state ?? []), ...(n?.now ?? [])].join('\n');
         if (share) assert.doesNotMatch(text, /today is/); else assert.match(text, /today is/);
     }
+});
+
+test('a reply whose user line was hidden by a summary extension is still read with that line', async () => {
+    const { unread } = await import(new URL('../src/core/ledger.js', import.meta.url));
+    const chat = CHAT();
+    for (const m of chat.slice(0, 2)) m.is_system = true;   // summarised and hidden (the reply after them is still shown)
+    const U = unread({ chat, records: {} });
+    assert.deepEqual(U.map((x) => x.i), [2]);
+    assert.equal(U[0].user, '라떼 주세요.');
+});
+
+test('🩺 점검 suggests the mode when other extensions inject a lot and it is off', async () => {
+    const { checkRows } = await import(new URL('../src/apps/record.js', import.meta.url));
+    const st = { paused: false, apps: [], keys: [], calls: 0, kept: 0, dropped: 0, unread: 0, status: '', otherNote: 5200, share: false };
+    assert.ok(checkRows(st, []).some((r) => r.title === '다른 확장의 기억' && r.lv === 'mid'));
+    assert.ok(!checkRows({ ...st, share: true }, []).some((r) => r.title === '다른 확장의 기억'));
+    assert.ok(!checkRows({ ...st, otherNote: 300 }, []).some((r) => r.title === '다른 확장의 기억'));
 });
