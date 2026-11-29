@@ -616,18 +616,22 @@ function drawSet(body) {
     const sw = (attr, on, label, sub = '', dis = false) => `<label class="mb4-sw"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" ${attr} ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><i></i></label>`;
     body.innerHTML = `
         ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
-        ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '기억 · 요약 확장을 켜 두었을 때')}
-            ${kit.hint('요약 확장이 이미 AI에게 알려 주는 것(인물 소개 · 관계 단계 · 지난 흐름 · 설정 카드 · 약속)은 미트볼이 따로 말하지 않아요. 지금 시간 · 장소 · 같이 있는 사람은 요약이 따라오기 전이라 한 줄로만 알려 줘요. 폰 화면과 기록은 그대로예요. 돈 · 수치 · 생활 · 주사위 · 지시, 그리고 손으로 적은 메모 · 📌 늘 보내는 설정 · 오늘이 기한인 약속은 계속 보내요.')}
-            ${c.share ? kit.hint('요약 확장은 하나만 켜 주세요. 둘을 같이 켜면 같은 기억이 두 번 들어가요. 요약 확장에 장면 연출 · 전개 지시 기능이 있으면 그쪽이나 🎬 지시 중 한쪽만 써 주세요.') : ''}
+        ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '같은 말을 AI에게 두 번 하지 않아요')}
             ${c.share && hasChat() ? (() => {
                 // 📋 what Meatball recorded, handed to the memory extension: one "remember" line and record messages in the chat
                 const log = E.log(), line = rememberLine(log), todo = log.filter((e) => recordText(e)).length, have = countRecords(ctx().chat ?? []);
                 return `<button class="mb4-btn wide" data-sharerec ${line || todo ? '' : 'disabled'}>📋 미트볼 기록을 요약 확장에 알려 주기</button>
-                    ${kit.hint(!line && !todo ? '아직 넘길 기록이 없어요 (날짜 · 장소 · 새 인물 · 관계 · 약속).' : '요약을 돌리기 전에 눌러 주세요. 날짜 · 장소 · 새 인물 · 관계 · 약속만 넘겨요. ① 요약 확장의 「기억해」 명령어로 한 줄을 넣고 ② 해당 답 바로 뒤에 작은 「Record」 메시지를 넣어요. 확장마다 읽는 쪽이 달라서 둘 다 해요. Record 메시지는 AI에게 보내지 않아요. AI를 부르지 않아요.')}
-                    ${have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 Record 메시지 ${have}개 지우기</button>${kit.hint('지워도 미트볼 기록은 그대로라서, 위 단추로 다시 넣을 수 있어요. 이미 요약한 채팅에서는 메시지 번호가 밀리니 되도록 요약 전에만 넣고 빼 주세요.')}` : ''}
-                    ${line ? `<details><summary class="mb4-hint">「기억해」로 보낼 한 줄 보기</summary><pre class="mb4-pre">${esc(line)}</pre></details>` : ''}`;
+                    ${kit.hint(!line && !todo ? '아직 넘길 기록이 없어요.' : '요약을 돌리기 전에 한 번 눌러 주세요. AI를 부르지 않아요.')}
+                    ${have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 Record 메시지 ${have}개 지우기</button>` : ''}`;
             })() : ''}
-            ${c.share && Math.max(1, Number(c.every) || 1) < 2 && keys.length ? '<button class="mb4-btn ghost wide" data-every="2">🍃 읽는 간격을 2답마다로 (AI 호출이 덜 겹쳐요)</button>' : ''}`)}
+            ${c.share && Math.max(1, Number(c.every) || 1) < 2 && keys.length ? '<button class="mb4-btn ghost wide" data-every="2">🍃 읽는 간격을 2답마다로</button>' : ''}
+            <details><summary class="mb4-hint">자세히</summary>
+                <p class="mb4-hint"><b>켜면 AI에게 안 보내는 것</b><br>인물 소개 · 관계 단계 · 지난 흐름 · 낱말로 걸린 설정 카드 · 기한 전 약속. 폰 화면과 기록은 그대로예요.</p>
+                <p class="mb4-hint"><b>계속 보내는 것</b><br>돈 · 수치 · 호감 숫자 · 생활 · 주사위 · 지시 · 지금 시간과 장소 한 줄 · 손으로 적은 메모 · 📌 늘 보내는 설정 · 오늘이 기한인 약속.</p>
+                <p class="mb4-hint"><b>📋 기록 알려 주기</b><br>날짜 · 새 인물 · 관계 · 약속만 넘겨요. 요약 확장의 「기억해」 명령어로 한 줄을 넣고, 해당 답 바로 뒤에 작은 「Record」 메시지를 넣어요(확장마다 읽는 쪽이 달라요). Record 메시지는 AI에게 보내지 않고, 지워도 다시 넣을 수 있어요. 이미 요약한 채팅에서는 메시지 번호가 밀리니 요약 전에 써 주세요.</p>
+                <p class="mb4-hint"><b>주의</b><br>요약 확장은 하나만 켜 주세요. 요약 확장에 장면 연출 기능이 있으면 그쪽이나 🎬 지시 중 한쪽만 써 주세요. 읽는 간격을 2답마다로 두면 AI 호출이 덜 겹쳐요.</p>
+                ${(() => { const line = hasChat() ? rememberLine(E.log()) : ''; return line ? `<p class="mb4-hint"><b>「기억해」로 보낼 한 줄</b></p><pre class="mb4-pre">${esc(line)}</pre>` : ''; })()}
+            </details>`)}
         ${kit.card('채팅 화면', `${sw('data-c="hud"', c.hud !== false, '입력창 위 상태 줄')}${sw('data-c="chips"', c.chips !== false, '답 밑 변화 딱지')}${sw('data-side', c.side === 'left', '폰을 왼쪽에 두기')}${sw('data-c="dock"', c.dock !== false, '채팅 옆에 붙이기', '넓은 화면에서 채팅을 가리지 않게 옆으로 비켜 줘요')}<label class="mb4-label">폰 너비 (옆에 붙일 때)</label><div class="mb4-seg">${[['s', '좁게'], ['m', '보통'], ['l', '넓게']].map(([v, n]) => `<button class="${(c.phoneW ?? 'm') === v ? 'on' : ''}" data-phonew="${v}">${n}</button>`).join('')}</div>`)}
         ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
             ${kit.hint(`빠르고 싼 모델의 연결 프로필을 고르면 좋아요. ${keys.length ? `지금은 답마다 1번 읽어요 (읽는 항목 ${keys.length}개).` : '지금 켠 앱은 답을 읽을 필요가 없어서 AI를 부르지 않아요.'}`)}

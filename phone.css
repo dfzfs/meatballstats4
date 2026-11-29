@@ -433,3 +433,13 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-needs > div { display: flex; align-items: center; gap: 8px; }
 .mb4-needs > div + div { margin-top: 6px; }
 .mb4-needs span { flex: 1; }
+
+/* ── touch pass: everything that can be pressed is at least a fingertip tall (found by measuring every screen at 375px) ── */
+.mb4-phone details > summary { min-height: 40px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.mb4-phone details > summary.mb4-hint { min-height: 36px; }
+.mb4-phone .mb4-edcard > summary, .mb4-phone .mb4-pf > summary { min-height: 44px; }
+.mb4-phone .mb4-x { width: 34px; height: 34px; font-size: 13px !important; }
+.mb4-phone .mb4-sch-nav { width: 36px; height: 36px; }
+.mb4-phone .mb4-badge { font-size: 11px; }
+.mb4-phone .mb4-tabfoot .mb4-link { min-height: 36px; padding: 8px 10px; margin-right: -10px; display: inline-flex; align-items: center; }
+.mb4-phone .mbx-qchip { min-height: 34px; padding: 6px 12px; }
