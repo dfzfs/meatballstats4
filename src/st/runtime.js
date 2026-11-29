@@ -123,11 +123,11 @@ const host = {
 };
 export const engine = new Engine(host);
 
-// ── 「답 끝에 기록 한 줄」 (⚙️ 설정 › 함께 쓰기): after a reply was read, Meatball hangs a short block on its end so a
+// ── 「답 끝에 기록 한 줄」 (part of ⚙️ 설정 › 함께 쓰기 › 요약 확장이랑 같이 쓰기): after a reply was read, Meatball hangs a short block on its end so a
 // memory extension sees the date, new people and promises. The model never writes it and never sees it: one regex
 // script (installed and removed here, never by the person) hides it on screen and in the prompt; the stored text keeps it.
 const RX_ID = 'mb4-tail-hide', RECENT = 8;
-export const tailsWanted = () => !!cfg().on && !!cfg().share && !!cfg().shareAuto;
+export const tailsWanted = () => !!cfg().on && !!cfg().share;
 export function tailRegex(on) {
     try {
         const list = (ctx().extensionSettings.regex ??= []), at = list.findIndex((r) => r?.id === RX_ID);
