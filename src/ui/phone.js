@@ -1,7 +1,7 @@
 // The phone: home (a feed of what every app has to show), market, first question, settings, and the frame
 // each app draws into. Imported, with its stylesheet, the first time the person opens it.
 import { ctx, cfg, saveCfg, store, saveChat, hasChat, profiles, names, toast, VERSION } from '../st/host.js';
-import { BUILTIN, PRESETS, COST, SHELVES, entryOf, homeOf } from '../apps/catalog.js';
+import { BUILTIN, PRESETS, COST, SHELVES, SHARED, entryOf, homeOf } from '../apps/catalog.js';
 import { esc } from '../core/text.js';
 import { removeRecords, countRecords } from '../core/share.js';
 import * as kit from './kit.js';
@@ -330,12 +330,19 @@ function drawHome(body) {
     shelfId = SHELVES.some((x) => x.id === shelfId) ? shelfId : (SHELVES.some((x) => x.id === cfg().shelf) ? cfg().shelf : 'state');
     const shelf = SHELVES.find((x) => x.id === shelfId);
     const nOn = (sh) => sh.entries.reduce((n, e) => n + e.apps.filter((id) => R.isOn(id)).length, 0);
+    const share = !!cfg().share;
+    // 🔴 the apps that have a line in the note going to the main model right now (nothing while paused or without a chat)
+    let sending = new Set();
+    try { if (chat && !E.paused()) sending = new Set(Object.keys(E.note().by ?? {})); } catch (e) { /* the dots are optional */ }
     const entry = (e) => {
         const info = entryInfo(e), on = e.apps.filter((id) => R.isOn(id)), single = e.apps.length === 1;
         const line = chat && on.length ? liveLine(e, S) : '';
         const sub = line ? `<small class="mb4-ent-live">${esc(line)}</small>` : `<small>${esc(info.desc ?? '')}</small>`;
-        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on" title="${esc(meta(id)?.name ?? id)}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
-        return `<div class="mb4-ent on" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
+        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on${sending.has(id) ? ' mb4-send' : ''}" title="${esc(meta(id)?.name ?? id)}${sending.has(id) ? ' · 지금 AI에게 보내요' : ''}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
+        // 🤝 with the memory-extension switch on, every entry says whether its records are handed over or stay Meatball's own
+        const handed = on.filter((id) => SHARED.includes(id));
+        const mark = !share ? '' : handed.length ? `<span class="mb4-share yes" title="요약 확장에 기록을 넘겨요">🤝 요약 확장에도${!single && handed.length < on.length ? ` · ${handed.map((id) => meta(id)?.name ?? id).join(' · ')}만` : ''}</span>` : '<span class="mb4-share no" title="요약 확장에 넘기지 않아요">미트볼만</span>';
+        return `<div class="mb4-ent on${share ? (handed.length ? ' mb4-shared' : ' mb4-own') : ''}${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${mark}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
     };
     const ext = R.externals().filter((a) => !homeOf(a.id) && R.isOn(a.id));
     const got = shelf.entries.filter((e) => e.apps.some((id) => R.isOn(id)));
@@ -348,9 +355,10 @@ function drawHome(body) {
         ${chat ? loveNote() : ''}
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === shelfId ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(sh)}</small></button>`).join('')}</div>
         <p class="mb4-lead">${esc(shelf.hint)} · 받은 앱만 보여요.</p>
+        <p class="mb4-sharekey"><span class="mb4-dot"></span> 지금 AI에게 글을 보내는 앱${share ? ' <span class="mb4-share yes">🤝 요약 확장에도</span> 기록을 넘기는 앱 <span class="mb4-share no">미트볼만</span> 넘기지 않는 앱' : ''}</p>
         ${got.length ? `<div class="mb4-ents">${got.map(entry).join('')}</div>` : kit.empty(shelf.icon, '이 칸에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}
         <div class="mb4-ents">${door}</div>
-        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}<small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
+        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}${sending.has(a.id) ? ' mb4-send' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}${share ? '<span class="mb4-share no">미트볼만</span>' : ''}<small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));

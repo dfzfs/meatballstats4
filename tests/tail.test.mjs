@@ -74,3 +74,13 @@ test('each version of a reply keeps its own block (swiping back finds it again)'
     m.swipe_id = 0; m.mes = m.swipes[0];
     assert.match(t.E.tailFor(2), /약속/);
 });
+
+test('the home screen marks exactly the apps whose records are handed over', async () => {
+    const { SHARED } = await import(src('apps/catalog.js'));
+    const owners = new Set();
+    for (const id of ['scene', 'people', 'bonds', 'todo', 'wallet', 'look']) {
+        const def = (await import(src(`apps/${id}.js`))).default;
+        if ((def.keys ?? []).some((k) => ['date', 'npc', 'gone', 'role', 'tie', 'promise', 'done'].includes(k.id))) owners.add(id);
+    }
+    assert.deepEqual([...owners].sort(), [...SHARED].sort());
+});
