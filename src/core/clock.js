@@ -149,6 +149,8 @@ export function tick(C, k, v, i = -1) {
             else { cal.fz.nom += nom; if (RANK[t.fuzzy] > RANK[cal.fz.unit]) cal.fz.unit = t.fuzzy; }
             cal.n += nom;
         } else cal.n += days;
+        // how many days this same reply has moved the clock (a date named right after can correct an over-count)
+        if (days && !t.fuzzy) { C.step = (C.stepI === i ? C.step ?? 0 : 0) + days; C.stepI = i; }
         if (days || t.fuzzy) { C.hrs = t.hrs && !days ? C.hrs : 0; C.date = ''; }
         if (t.tod) C.tod = t.tod; else if (days || t.fuzzy) C.tod = '';
         if (days >= 30 || t.fuzzy === 'mo' || t.fuzzy === 'y') C.longI = i;
@@ -160,7 +162,14 @@ export function tick(C, k, v, i = -1) {
     C.day = cal.n + 1; C.vague = !!cal.fz; C.fz = cal.fz ? { from: cal.fz.from + 1, unit: cal.fz.unit } : null;
 }
 function date(C, p, force, i) {
-    const cal = C.cal, r = applyDate(cal, p, force, C.longI === i ? 275 : 120);
+    const cal = C.cal;
+    let r = applyDate(cal, p, force, C.longI === i ? 275 : 120);
+    // The reply said «two days later» and then named the day itself, a little behind the count: the reader over-counted.
+    // The named day wins, but only inside the days this very reply added (an old date in a memory is still left alone).
+    if (r === 'kept' && p.m != null && p.d != null && i >= 0 && C.stepI === i && !cal.fz && cal.doy != null) {
+        const cur = rawAt(cal, cal.n), back = mod(doyOf(cur.m, cur.d) - doyOf(p.m, p.d), 365);
+        if (back > 0 && back < (C.step ?? 0)) { cal.n -= back; C.step -= back; r = 'calibrated'; }
+    }
     if (r !== 'kept' && cal.doy != null && !cal.fz) {
         const off = cal.n - cal.an;
         if (p.y != null) cal.y = p.y - Math.floor((cal.doy + off) / 365);        // the named year counts even when the day was already right
