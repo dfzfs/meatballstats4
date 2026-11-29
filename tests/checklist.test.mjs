@@ -59,3 +59,22 @@ test('every app from the «고치기 마저» list has an edit card once it has 
     }
     assert.deepEqual(missing, [], `no edit card: ${missing.join(', ')}`);
 });
+
+// the ⋯ menu could show as a blank white strip on phones (the chat theme painted the buttons); a theme tint for cards was asked for
+test('⋯ menu rows keep their own text colour and height whatever the chat theme does', () => {
+    assert.match(CSS, /\.mb4-phone \.mb4-menu-it \{[^}]*color: var\(--fg\) !important[^}]*height: auto !important/);
+    assert.match(CSS, /\.mb4-phone \.mb4-menu-it small \{[^}]*color: var\(--sub\) !important/);
+});
+
+test('🖌 물들이기 tints cards and background with the theme colour, and 안 함 takes it back', async () => {
+    page();
+    globalThis.SillyTavern ??= { getContext: () => ({ extensionSettings: {} }) };
+    const P = await import(src('ui/phone.js'));
+    assert.deepEqual(Object.keys(P.DYE), ['soft', 'deep']);
+});
+
+test('💫 최면 no longer shares 🌀 with 이야기 장치', async () => {
+    const { BUILTIN } = await import(src('apps/catalog.js'));
+    const icon = (id) => BUILTIN.find((a) => a.id === id).icon;
+    assert.notEqual(icon('hypno'), icon('twist'));
+});

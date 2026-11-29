@@ -11,7 +11,7 @@
 import { clip } from '../core/text.js';
 import { esc, card, hint, acts, val, empty, pill } from '../ui/kit.js';
 
-const MAX = 40, PER = 500, SEND = 4;
+const MAX = 40, PER = 500, SEND = 4, BIG = 20000;   // BIG: a book longer than this gets a cost warning (characters)
 const list = (env) => (Array.isArray(env.card?.list) ? env.card.list : (env.card.list = []));   // follows the character into every chat
 const keysOf = (e) => String(e.keys ?? '').split(/[,，、]/).map((x) => x.trim().toLowerCase()).filter((x) => x.length >= 2);
 function hits(env) {
@@ -62,7 +62,7 @@ export default {
             ? `<div class="mbl-src"><label class="mbl-row"><input type="checkbox" data-src="${esc(x.id)}" ${x.on ? 'checked' : ''} ${x.n ? '' : 'disabled'}><span><b>${esc(x.label)}</b>${x.linked ? ' <em>연결됨</em>' : ''}<small>${x.n ? `항목 ${x.items.filter((e) => e.on).length} / ${x.n} · ${kChars(x.items.filter((e) => e.on).reduce((m, e) => m + e.size, 0))}` : '비어 있음'}</small></span>${x.n ? `<button class="mb4-btn ghost sm" data-act="srcopen" data-v="${esc(x.id)}">${ui.open[x.id] ? '접기' : '항목 고르기'}</button>` : ''}</label>
                 ${ui.open[x.id] ? `<div class="mbl-items">${x.items.map((e) => `<label class="mbl-row sub"><input type="checkbox" data-src="${esc(e.id)}" ${e.on ? 'checked' : ''}><span><b>${esc(e.title)}</b>${e.always ? ' <em>늘 켜짐</em>' : ''}<small>${kChars(e.size)}${e.keys && e.keys !== e.title ? ` · 🔑 ${esc(e.keys)}` : ''}</small></span></label>`).join('')}</div>` : ''}</div>`
             : `<label class="mbl-row"><input type="checkbox" data-src="${esc(x.id)}" ${x.on ? 'checked' : ''} ${x.size ? '' : 'disabled'}><span><b>${esc(x.label)}</b><small>${x.size ? kChars(x.size) : '비어 있음'}</small></span></label>`);
-        el.innerHTML = `<section class="mb4-card"><h5 class="mb4-card-h">📘 설정집 ${book ? `<small>${kChars(book.length)} · 미트볼 AI 호출마다 전부 들어가요</small>` : '<small>아직 없어요</small>'}</h5>
+        el.innerHTML = `<section class="mb4-card"><h5 class="mb4-card-h">📘 설정집 ${book ? `<small>${kChars(book.length)} · 미트볼 AI 호출마다 전부 들어가요${book.length > BIG ? ' · ⚠ 길어서 호출마다 토큰이 많이 들어요' : ''}</small>` : '<small>아직 없어요</small>'}</h5>
             <textarea class="mb4-input mbl-book" data-act="book" rows="${book ? 16 : 4}" placeholder="아래에서 읽을 곳을 고르고 🪄 만들기를 누르거나, 여기에 직접 적어요. 길이 제한 없이 그대로 저장돼요.">${esc(book)}</textarea>
             ${hint('여기 적힌 그대로, 잘리지 않고 쓰여요. 고치면 바로 저장돼요. 이 캐릭터의 새 채팅에도 이어져요.')}</section>
         <section class="mb4-card"><h5 class="mb4-card-h">📚 읽을 곳 ${src ? `<small>고른 것 ${kChars(total)} · 전부 읽어요</small>` : ''}</h5>

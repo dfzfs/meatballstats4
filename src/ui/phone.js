@@ -77,12 +77,20 @@ function shrink(file, max = 900) {
         img.src = url;
     });
 }
+export const DYE = { soft: 8, deep: 18 };   // how much theme colour goes into cards and background (%)
 export function applyLook() {
     if (!root) return;
     const L = looks(), { acc, font } = paint();   // the strip above the input box and the labels follow too
     root.classList.toggle('mb4-dark', isDark(L));
     root.style.setProperty('--a', acc[2]);
     root.style.setProperty('--a-soft', `${acc[2]}24`);
+    // 🎨 물들이기: cards and the phone's own background take a little of the theme colour (off = the plain look)
+    const dp = DYE[L.dye], dk = isDark(L);
+    if (dp) {
+        root.style.setProperty('--card', `color-mix(in srgb, ${acc[2]} ${dp}%, ${dk ? 'rgba(44, 44, 52, .84)' : 'rgba(255, 255, 255, .86)'})`);
+        root.style.setProperty('--bg1', `color-mix(in srgb, ${acc[2]} ${dp}%, ${dk ? '#1c1c22' : '#f6f3ef'})`);
+        root.style.setProperty('--bg2', `color-mix(in srgb, ${acc[2]} ${Math.round(dp * 1.5)}%, ${dk ? '#24232b' : '#efe9e4'})`);
+    } else for (const k of ['--card', '--bg1', '--bg2']) root.style.removeProperty(k);
     root.style.fontFamily = font.family ? `${font.family}, sans-serif` : '';
     const wall = WALLS.find((w) => w[0] === L.wall);
     let bg = wall?.[2] ?? '';
@@ -100,6 +108,7 @@ function drawLook(body) {
             <label class="mb4-wall up${L.wall === 'img' ? ' on' : ''}" ${wallUrl ? `style="background:url('${wallUrl}') center/cover"` : ''}><span>🖼 내 사진</span><input type="file" accept="image/*" data-photo hidden></label></div>
             ${kit.hint('사진은 이 브라우저 안에만 저장돼요(설정 파일에 안 들어가요). 크면 저절로 줄여요.')}`)}
         ${kit.card('🎨 테마 색', `<div class="mb4-chips">${ACCENTS.map(([id, n, c]) => `<button class="mb4-opt${(L.accent ?? '') === id ? ' on' : ''}" data-accent="${id}"><i class="mb4-dot" style="background:${c}"></i> ${n}</button>`).join('')}<label class="mb4-opt${/^#/.test(L.accent ?? '') ? ' on' : ''}"><i class="mb4-dot" style="background:${/^#[0-9a-f]{6}$/i.test(L.accent ?? '') ? L.accent : '#888888'}"></i> 내 색<input type="color" data-accentpick value="${/^#[0-9a-f]{6}$/i.test(L.accent ?? '') ? L.accent : '#e2725b'}" style="width:0;height:0;opacity:0;border:0;padding:0"></label></div>`)}
+        ${kit.card('🖌 색 물들이기', `<div class="mb4-seg">${[['', '안 함'], ['soft', '살짝'], ['deep', '진하게']].map(([id, n]) => `<button class="${(L.dye ?? '') === id ? 'on' : ''}" data-dye="${id}">${n}</button>`).join('')}</div>${kit.hint('카드와 폰 바탕에도 테마 색이 스며들어요.')}`)}
         ${kit.card('🌗 밝기', `<div class="mb4-seg">${[['', '배경 따라'], ['light', '밝게'], ['dark', '어둡게']].map(([id, n]) => `<button class="${(L.mode ?? '') === id ? 'on' : ''}" data-mode="${id}">${n}</button>`).join('')}</div>`)}
         ${kit.card('🔤 글꼴', `<div class="mb4-chips">${F.map((f) => `<button class="mb4-opt${cur.id === f.id ? ' on' : ''}" data-font="${esc(f.id)}" style="font-family:${f.family ? esc(f.family) : 'inherit'}">${esc(f.name)}${f.mine ? ` <i class="mb4-x" data-fontdel="${esc(f.id)}" role="button" aria-label="빼기">✕</i>` : ''}</button>`).join('')}</div>
             <details class="mb4-fontadd"><summary class="mb4-hint">＋ 글꼴 더하기</summary>
@@ -113,6 +122,7 @@ function drawLook(body) {
     body.querySelectorAll('[data-wall]').forEach((b) => b.addEventListener('click', () => set('wall', b.dataset.wall)));
     body.querySelectorAll('[data-accent]').forEach((b) => b.addEventListener('click', () => set('accent', b.dataset.accent)));
     body.querySelector('[data-accentpick]')?.addEventListener('change', (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) set('accent', e.target.value.toLowerCase()); });
+    body.querySelectorAll('[data-dye]').forEach((b) => b.addEventListener('click', () => set('dye', b.dataset.dye)));
     body.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => set('mode', b.dataset.mode)));
     body.querySelectorAll('[data-font]').forEach((b) => b.addEventListener('click', (e) => { if (e.target.closest('[data-fontdel]')) return; set('font', b.dataset.font); }));
     body.querySelectorAll('[data-fontdel]').forEach((x) => x.addEventListener('click', (e) => { e.stopPropagation(); const L2 = looks(); L2.fonts = (L2.fonts ?? []).filter((f) => f.id !== x.dataset.fontdel); if (L2.font === x.dataset.fontdel) L2.font = ''; saveCfg(); applyLook(); draw(true); }));
@@ -603,7 +613,7 @@ function drawSet(body) {
         <details class="mb4-card"><summary>🔍 마지막으로 답을 읽은 내용</summary>
             <pre class="mb4-pre">${esc(s.lastAnswer || '(아직 없어요)')}</pre>
             ${s.lastDropped.length ? kit.hint(`버린 줄: ${s.lastDropped.map((d) => `${d.raw} (${d.why})`).join(' · ')}`) : ''}</details>
-        ${kit.card('', '<button class="mb4-btn ghost wide" data-go="look">🎨 꾸미기 — 배경화면 · 테마 색 · 글꼴</button>')}
+        ${kit.card('', '<button class="mb4-btn ghost wide" data-go="look">🎨 꾸미기 — 배경화면 · 테마 색 · 물들이기 · 글꼴</button>')}
         ${trCard()}
         ${doctorCard()}
         ${kit.card('💾 백업', `<div class="mb4-btnrow"><button class="mb4-btn ghost" data-bak="chat" ${st ? '' : 'disabled'}>이 채팅 기록 받기</button><button class="mb4-btn ghost" data-bak="all">설정 전부 받기</button></div>

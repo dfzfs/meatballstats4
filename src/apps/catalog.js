@@ -30,7 +30,7 @@ export const BUILTIN = [
     // 재미
     { id: 'fate', icon: '🃏', name: '운명', tab: '운명 카드', color: '#3d348b', cost: 'zero', desc: '축복 · 저주 · 사건 카드를 뽑아요. 몇 답 동안 이야기에 스며들다 저절로 꺼져요.' },
     { id: 'group', icon: '💬', name: '단체방', tab: '단체방', color: '#00b4d8', cost: 'tap', desc: '인물들끼리의 단체 대화방. 누르면 자기들끼리 떠드는 몇 줄을 받아요.' },
-    { id: 'hypno', icon: '🌀', name: '최면', tab: '최면', color: '#7b2cbf', cost: 'zero', desc: '한 인물에게 암시를 걸어요. 정한 답 수만큼 따르다가 풀려요.' },
+    { id: 'hypno', icon: '💫', name: '최면', tab: '최면', color: '#7b2cbf', cost: 'zero', desc: '한 인물에게 암시를 걸어요. 정한 답 수만큼 따르다가 풀려요.' },
     { id: 'dice', icon: '🎲', name: '주사위', color: '#7c5cff', cost: 'tap', desc: '판정이 필요할 때 눌러서 굴려요. 결과는 다음 답에 한 번만 반영돼요.' },
     { id: 'contacts', icon: '📞', name: '연락', tab: '문자', color: '#34c759', cost: 'tap', desc: '이야기 속 인물에게 문자를 보내고 답장을 받아요. 주고받은 문자는 다음 답에 한 번 알려 줘요.' },
     { id: 'fortune', icon: '🔮', name: '점집', tab: '점집', color: '#9b5de5', cost: 'tap', desc: '이야기 속 하루에 한 번 운세를 뽑아요. 원하면 그날의 운이 이야기에 살짝 스며들어요.' },
