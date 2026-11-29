@@ -475,4 +475,10 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-folder > i { font-style: normal; font-size: 14px; line-height: 1; }
 .mb4-menu-ask { display: flex; gap: 8px; padding: 6px 14px 12px; }
 .mb4-menu-ask .mb4-input { flex: 1; min-width: 0; }
-.mb4-grid-none { grid-column: 1 / -2; margin: 0; align-self: center; font-size: 12.5px; color: var(--sub); }
+.mb4-grid-none { grid-column: 1 / -1; margin: 0; align-self: center; font-size: 12.5px; color: var(--sub); }
+/* 🛍 마켓 · ⚙️ 설정: one row under the tabs' grid, the same on every tab */
+.mb4-dockrow { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 0 14px; }
+.mb4-phone .mb4-dockbtn { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: center; text-align: left; padding: 11px 14px; border: 0; border-radius: 16px; background: var(--card) !important; color: var(--fg) !important; cursor: pointer; font-family: inherit !important; height: auto !important; min-width: 0; }
+.mb4-dockbtn > span { grid-row: 1 / 3; font-size: 22px; }
+.mb4-dockbtn > b { font-size: 14.5px; line-height: 1.2; }
+.mb4-dockbtn > small { font-size: 11.5px; color: var(--sub); line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

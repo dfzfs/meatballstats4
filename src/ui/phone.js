@@ -366,15 +366,19 @@ function drawHome(body) {
     const cells = L.order.map((key) => (HG.isFolder(key) ? folderCell(HG.idOf(key), L.folders[HG.idOf(key)], M) : R.isOn(HG.idOf(key)) ? appCell(HG.idOf(key), M) : '')).join('');
     const nOn = (X) => [...X.order.filter((k) => !HG.isFolder(k)).map(HG.idOf), ...Object.values(X.folders).flatMap((f) => f.apps)].filter((id) => R.isOn(id)).length;
     const keys = E.reg.keys().length, every = Math.max(1, Number(cfg().every) || 1);
+    const notGot = BUILTIN.filter((a) => !R.isOn(a.id)).length + R.externals().filter((a) => !R.isOn(a.id)).length;
     body.innerHTML = `${hero()}
         ${E.paused() ? '<div class="mb4-banner">⏸ 멈춤 중이에요. AI에 아무것도 보내지 않아요.</div>' : ''}
         ${chat ? catchUp() : ''}
         ${chat ? loveNote() : ''}
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === sid ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(all[sh.id])}</small></button>`).join('')}</div>
         ${legend(M)}
-        <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요.</p>`}<button class="mb4-cell mb4-cell-market" data-go="market"><span class="mb4-app-ico" style="--c:#ff9f0a">🛍</span><span class="mb4-cell-n">마켓</span></button></div>
+        <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요. 아래 🛍 마켓에서 받을 수 있어요.</p>`}</div>
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
-        <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
+        <div class="mb4-dockrow">
+            <button class="mb4-dockbtn" data-go="market"><span>🛍</span><b>마켓</b><small>${notGot ? `안 받은 앱 ${notGot}개` : '앱 받기 · 지우기'}</small></button>
+            <button class="mb4-dockbtn" data-go="set"><span>⚙️</span><b>설정</b><small>${keys ? `${every > 1 ? `${every}답마다` : '답마다'} 읽기 1번` : 'AI 호출 없음'}</small></button>
+        </div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-stop]').forEach((el) => el.addEventListener('click', (e) => e.stopPropagation()));
     body.querySelector('[data-unnote]')?.addEventListener('click', (e) => { e.stopPropagation(); const T = R.engine.envOf('touch').store; T.note = null; saveChat(); draw(true); });
