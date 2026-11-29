@@ -50,3 +50,23 @@ test('no «N일째» in the status strip', async () => {
     const hud = t.E.reg.get('scene').hud(t.state('scene'), t.E.envOf('scene')).join(' ');
     assert.doesNotMatch(hud, /일째/);
 });
+
+test('«two days later» and then the day itself, one day behind the count: the named day wins', async () => {
+    const { dayKo } = await import(new URL('../src/core/clock.js', import.meta.url));
+    const chat = chatOf([{ reply: '첫 답.' }, { user: '응.' }, { reply: '둘째 답.' }, { user: '응.' }, { reply: '셋째 답.' }]);
+    const t = await setup({ apps: ['scene', 'calendar'], chat });
+    t.record(0, [['date', '11월 16일']]);
+    t.record(2, [['time', '+1d afternoon']]);
+    t.record(4, [['time', '+2d, morning'], ['date', 'Monday, November 18']]);
+    let S = t.state('scene');
+    assert.equal(dayKo(S, S.day), '11월 18일');
+    assert.equal(S.day, 3);
+    // a date from long ago (someone remembering) is still left alone
+    t.record(4, [['time', '+2d, morning'], ['date', 'November 3']]);
+    S = t.state('scene');
+    assert.equal(dayKo(S, S.day), '11월 19일');
+    // and the named day never pulls the clock back before this reply began
+    t.record(4, [['time', '+1d morning'], ['date', 'November 17']]);
+    S = t.state('scene');
+    assert.equal(dayKo(S, S.day), '11월 18일');
+});
