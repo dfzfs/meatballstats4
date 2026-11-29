@@ -18,7 +18,7 @@ import { parseAnswer, brokenKind, validate } from './parse.js';
 import { fold, pending, prune, unread } from './ledger.js';
 import { compose } from './note.js';
 import { meter } from './meter.js';
-import { cleanText, fingerprint, isReply, isUserTurn } from './text.js';
+import { cleanText, fingerprint, isReply, isUserTurn, isRecord } from './text.js';
 
 export const STORE_V = 1;
 // Lines the reader wrote that were not kept, kept beside the record for the "how it was judged" view (small: 6 at most).
@@ -59,7 +59,7 @@ export class Engine {
             // stand and what day it is — apps keep recording, but leave those lines out of the note
             share: !!cfg.share,
             // the newest reply slot even while it is still empty (a reroll being written): index or -1
-            lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
+            lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (isRecord(m)) continue; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
             // the kind of generation being prepared ('normal', 'swipe', 'regenerate', 'continue', … or '' when none)
             gen: h.gen?.() ?? '',
             // is the newest message the person's own (a reply to it is about to be written)?

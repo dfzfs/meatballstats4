@@ -35,3 +35,8 @@
 /* 🌗 the phone's night look reaches the strip and the labels too */
 html.mb4-night #mb4-hud { color: #eeeaf3; background: color-mix(in srgb, color-mix(in srgb, #24232c 90%, var(--mb4-a, #e2725b)) 88%, transparent); border-color: rgba(255, 255, 255, .1); }
 html.mb4-night .mb4-mc { color: #eeeaf3; background: color-mix(in srgb, var(--mb4-a, #e2725b) 20%, #26252e); border-color: color-mix(in srgb, var(--mb4-a, #e2725b) 35%, transparent); }
+
+/* a record message placed for a memory extension: one thin, dim line (it is not story text) */
+#chat .mes[ch_name="Record"] { padding: 2px 10px; opacity: .55; font-size: .8em; }
+#chat .mes[ch_name="Record"] .mesAvatarWrapper, #chat .mes[ch_name="Record"] .ch_name, #chat .mes[ch_name="Record"] .swipe_left, #chat .mes[ch_name="Record"] .swipe_right { display: none; }
+#chat .mes[ch_name="Record"] .mes_text { padding: 0; }

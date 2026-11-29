@@ -46,7 +46,7 @@ async function linkedBooks() {
 }
 const loreText = (e) => `[LORE${e.constant ? ' ALWAYS' : ''} ${(e.key ?? []).join(', ') || e.comment || ''}]\n${String(e.content ?? '')}`;
 function chatPart(kind) {
-    const c = ctx(), ch = c.characters?.[c.characterId] ?? {}, chat = (c.chat ?? []).filter((m) => !m.is_system);
+    const c = ctx(), ch = c.characters?.[c.characterId] ?? {}, chat = (c.chat ?? []).filter((m) => !m.is_system && !m.extra?.mb4_record);
     const cards = c.groupId ? (c.groups ?? []).find((g) => g.id === c.groupId)?.members?.map((av) => c.characters?.find((x) => x.avatar === av)).filter(Boolean) ?? [] : [ch];
     if (kind === 'card') return cards.map((x) => { const t = [x.description, x.personality, x.scenario, x.mes_example].filter(Boolean).join('\n'); return t ? `[CARD ${x.name ?? ''}]\n${t}` : ''; }).filter(Boolean).join('\n\n');
     if (kind === 'persona') { const t = c.powerUserSettings?.persona_description ?? ''; return t ? `[USER ${c.name1 ?? ''}]\n${t}` : ''; }
@@ -106,7 +106,7 @@ const host = {
         try {
             const c = ctx();
             if (typeof c.getWorldInfoPrompt !== 'function') return '';
-            const recent = (c.chat ?? []).filter((m) => !m.is_system).slice(-8).map((m) => String(m.mes ?? '')).reverse();
+            const recent = (c.chat ?? []).filter((m) => !m.is_system && !m.extra?.mb4_record).slice(-8).map((m) => String(m.mes ?? '')).reverse();
             const r = await c.getWorldInfoPrompt(recent, budget, true);
             return String(r?.worldInfoString ?? [r?.worldInfoBefore, r?.worldInfoAfter].filter(Boolean).join('\n') ?? '').trim();
         } catch (e) { return ''; }

@@ -8,5 +8,6 @@
     "author": "Meatball",
     "version": "4.6.0",
     "homePage": "https://github.com/dfzfs/meatballstats4",
-    "auto_update": false
+    "auto_update": false,
+    "generate_interceptor": "mb4KeepRecordsHome"
 }

@@ -3,6 +3,10 @@
 import { ctx, cfg, saveCfg, toast } from './src/st/host.js';
 import { paint } from './src/st/look.js';
 
+// Record messages (placed in the chat for a memory extension, src/core/share.js) never reach the main model: the
+// prompt builder hands its message list here first. Kept in this file so it works even while the rest is not loaded.
+globalThis.mb4KeepRecordsHome = (chat) => { if (Array.isArray(chat)) for (let i = chat.length - 1; i >= 0; i--) if (chat[i]?.extra?.mb4_record) chat.splice(i, 1); };
+
 let runtime = null, phone = null;
 const loadRuntime = async () => (runtime ??= await import('./src/st/runtime.js'));
 const loadPhone = async () => (phone ??= await import('./src/ui/phone.js'));

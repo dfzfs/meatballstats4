@@ -1,0 +1,82 @@
+// 「요약 확장이랑 같이 쓰기」: handing what Meatball has recorded to a memory extension without changing it.
+// Two ways, done together, because extensions differ in which one they read:
+//   1. one line through the extension's own "remember this" slash command (found by its shape, never by name);
+//   2. small record messages placed in the chat after the reply they belong to (a memory extension reads the chat).
+// Record messages never go to the main model (index.js takes them out of the prompt) and Meatball itself skips them.
+import { isRecord, isReply } from './text.js';
+
+// Only what a summary should not miss: when, where, who came or went, how two people stand, promises.
+const KEEP = [['date', 'Date'], ['loc', 'Place'], ['npc', 'Person'], ['gone', 'Left the story'], ['role', 'Position'], ['tie', 'Relationship'], ['promise', 'Promise'], ['done', 'Promise settled']];
+export const RECORD_NAME = 'Record', RECORD_HEAD = '[Record] ';
+const linesOf = (e) => [...(e?.L ?? []), ...(e?.fixed ?? [])];
+const clean = (v) => String(v ?? '').replace(/^\s*!\s*/, '').replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
+
+// One reply's record line ('' when nothing important was recorded for it). The time of day rides along with a date.
+export function recordText(e) {
+    const L = linesOf(e), parts = [];
+    for (const [k, label] of KEEP) {
+        const vs = [...new Set(L.filter((l) => l[0] === k).map((l) => clean(l[1])).filter(Boolean))];
+        if (!vs.length) continue;
+        parts.push(`${label}: ${(k === 'date' || k === 'loc' ? vs.slice(-1) : vs.slice(0, 4)).join('; ')}`);
+        if (k === 'date') { const t = clean(L.filter((l) => l[0] === 'time').at(-1)?.[1]).replace(/^[+\-][^,]*,?\s*/, ''); if (t) parts.push(`Time: ${t}`); }
+    }
+    return parts.length ? `${RECORD_HEAD}${parts.join(' | ')}`.slice(0, 400) : '';
+}
+
+// Puts a record message after every reply that has something to record (never after the newest message: the last
+// reply must stay last so it can still be rerolled). Changes `chat` in place. -> how many were added or rewritten.
+export function placeRecords(chat, log, make = (text) => ({ name: RECORD_NAME, is_user: false, is_system: false, mes: text, extra: { mb4_record: true } })) {
+    const byMsg = new Map(log.map((e) => [chat[e.i], e]));
+    let n = 0;
+    for (let i = chat.length - 2; i >= 0; i--) {
+        const e = byMsg.get(chat[i]);
+        if (!e || !isReply(chat[i])) continue;
+        const text = recordText(e), next = chat[i + 1];
+        if (isRecord(next)) { if (!text) { chat.splice(i + 1, 1); n++; } else if (next.mes !== text) { next.mes = text; n++; } continue; }
+        if (text) { chat.splice(i + 1, 0, make(text)); n++; }
+    }
+    return n;
+}
+// Takes every record message out again. -> how many were removed.
+export function removeRecords(chat) {
+    let n = 0;
+    for (let i = chat.length - 1; i >= 0; i--) if (isRecord(chat[i])) { chat.splice(i, 1); n++; }
+    return n;
+}
+export const countRecords = (chat) => chat.filter(isRecord).length;
+// What the prompt builder is given: the same list without record messages (they are for the memory extension only).
+export function dropRecords(list) {
+    if (!Array.isArray(list)) return 0;
+    return removeRecords(list);
+}
+
+// The story calendar as one line: every reply where the in-story date changed, oldest first ('' when none is known).
+export function calendarLine(log = [], { max = 40, room = 900 } = {}) {
+    const pts = [];
+    for (const e of log) {
+        const d = clean(linesOf(e).filter((l) => l[0] === 'date').at(-1)?.[1]);
+        if (d && d !== pts.at(-1)?.[1]) pts.push([e.i, d]);
+    }
+    if (!pts.length) return '';
+    let use = pts.length > max ? [pts[0], ...pts.slice(-(max - 1))] : pts;   // a long story keeps its first date and the newest ones
+    const head = 'Story calendar kept by the tracker (message number → in-story date; date events by it and count the days between from these): ';
+    const body = () => use.map(([i, d]) => `#${i} ${d}`).join('; ');
+    while (use.length > 2 && head.length + body().length > room) use = [use[0], ...use.slice(2)];
+    return `${head}${body()}.`;
+}
+// The line for the "remember" command: the calendar, then the newest people, ties and promises (kept short: an
+// extension may send what it was told to remember with every reply).
+export function rememberLine(log = [], room = 1500) {
+    const cal = calendarLine(log), rest = [];
+    const newest = (k, n) => [...new Set(log.flatMap((e) => linesOf(e).filter((l) => l[0] === k).map((l) => clean(l[1]))).filter(Boolean))].slice(-n);
+    const add = (label, vs) => { if (vs.length) rest.push(`${label}: ${vs.join('; ')}.`); };
+    add('People', newest('npc', 8)); add('Relationships', newest('tie', 6)); add('Promises made', newest('promise', 6)); add('Promises settled', newest('done', 4));
+    let out = [cal, rest.length ? `Also recorded by the tracker — ${rest.join(' ')}` : ''].filter(Boolean).join(' ');
+    while (out.length > room && rest.length) { rest.pop(); out = [cal, rest.length ? `Also recorded by the tracker — ${rest.join(' ')}` : ''].filter(Boolean).join(' '); }
+    return out.slice(0, room);
+}
+
+// Slash commands that take a line to remember: "<something>-remember". commands: { name: … } or a list of names.
+export const rememberCommands = (commands) => (Array.isArray(commands) ? commands : Object.keys(commands ?? {})).filter((k) => /^[a-z0-9]+-remember$/i.test(k));
+// A line safe to hand to a slash command (no pipes, macros or line breaks that would end or change the command).
+export const forCommand = (line) => String(line ?? '').replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/\{\{|\}\}/g, '').trim();
