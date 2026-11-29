@@ -73,9 +73,8 @@ export default {
         const skip = env?.cfg?.skips === false || !due ? null : skipInMessage(env?.lastUser?.() ?? '');
         if (skip) {
             const now = [`Time skip: ${skip.text || 'as far as the user asks'}. This reply opens after that gap — its very first sentence is already there, with the new time (and the place, if it changed) made plain. The previous scene is over: do not finish it or answer its last line. What happened in between gets one passing line at most.`];
-            return { state: has && !env?.share ? [`Before the time skip (past; this reply does not start here — time of day, place, clothes and mood may all have changed): ${when}. ${facts}`.trim()] : [], now };
+            return { state: has ? [`Before the time skip (past; this reply does not start here — time of day, place, clothes and mood may all have changed): ${when}. ${facts}`.trim()] : [], now };
         }
-        if (env?.share) return null;   // the date, the place and the story so far are the memory extension's to tell
         const recap = env?.cfg?.recap && (S.gists ?? []).length > 1 ? [`Story so far, oldest first: ${S.gists.slice(-4, -1).map((g) => g.v).join(' → ')}`] : [];
         return has ? { state: [`Now: ${when}${S.vague ? ' (exact count unknown)' : ''}. ${facts}`.trim(), ...recap] } : null;
     },

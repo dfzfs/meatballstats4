@@ -65,13 +65,11 @@ export default {
         const E = env.store?.edit ?? {}, H = env.store?.hide ?? {};
         S.open = S.open.filter((p) => !H[p.what]).map((p) => { const e = E[p.what]; return e ? { ...p, _k: p.what, what: e.w ?? p.what, due: e.due !== undefined ? e.due : p.due } : p; });
     },
-    note(S, env) {
+    note(S) {
         if (!S.open.length) return null;
         const day = S.clock?.day ?? 1;
         const tag = (p) => (p.due == null ? '' : p.due < day ? ` [OVERDUE by ${day - p.due} day${day - p.due > 1 ? 's' : ''} — the one waiting has noticed]` : p.due === day ? ' [due today]' : '');
-        // with a memory extension on, a promise is told only once its day has come (the counting of days is done here)
-        const L = S.open.filter((p) => !env?.share || (p.due != null && p.due <= day)).slice(-5).map((p) => `${p.what}${tag(p)}`);
-        if (!L.length) return null;
+        const L = S.open.slice(-5).map((p) => `${p.what}${tag(p)}`);
         return { state: [`Open promises (still unkept; nobody has forgotten them): ${L.join(' ; ')}.`] };
     },
     hud: (S) => { const day = S.clock?.day ?? 1, late = S.open.filter((p) => p.due != null && p.due < day).length; return S.open.length ? [`📌 ${S.open.length}${late ? ` · ⏰${late}` : ''}`] : []; },

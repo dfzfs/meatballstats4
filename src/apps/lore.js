@@ -47,7 +47,7 @@ export default {
         return `[SETTING BOOK — the story's fixed facts. Treat it as true, keep every name exactly as written here${kind === 'read' ? '; it is background only: report nothing from it, only from the new text' : ''}.]\n${b}`;
     },
     note(_S, env) {
-        const H = hits(env).filter((e) => !env.share || e.pin).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0)).slice(0, SEND);
+        const H = hits(env).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0)).slice(0, SEND);
         return H.length ? { state: H.map((e) => `Lore — ${e.name}: ${clip(e.text, PER)}`) } : null;
     },
     hud: (_S, env) => { const n = hits(env).length; return n ? [`📖 ${n}`] : []; },

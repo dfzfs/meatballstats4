@@ -152,10 +152,9 @@ export default {
         const user = env.user || 'the user', cd = sday == null ? 0 : cycleOn(st.cycle, sday, startOf(env));
         const cycle = () => { if (cd && st.cycle.tell) { state.push(`${user} is on their period (day ${cd}).`); if (cd <= 3) now.push(`People close to ${user} know or notice it and act on it naturally: care, warmth, food, rest.`); } };
         if (!T) { cycle(); return state.length || now.length ? { state, now } : null; }
-        // with a memory extension on, the date itself is its to tell; days the person marked and wrote on still go
-        if (T.fuzzy) { if (!env.share) state.push(`Calendar: some ${{ d: 'days', w: 'weeks', mo: 'months', y: 'years' }[T.fuzzy.unit] ?? 'days'} after ${fmtEN(T.fuzzy.since)}; the exact date is not known yet. Do not name one unless the story settles it.`); }
+        if (T.fuzzy) state.push(`Calendar: some ${{ d: 'days', w: 'weeks', mo: 'months', y: 'years' }[T.fuzzy.unit] ?? 'days'} after ${fmtEN(T.fuzzy.since)}; the exact date is not known yet. Do not name one unless the story settles it.`);
         else {
-            if (!env.share) state.push(`Calendar: today is ${fmtEN(T.date, T.wd)}.`);
+            state.push(`Calendar: today is ${fmtEN(T.date, T.wd)}.`);
             for (const m of upcoming(env, T.date, 1)) state.push(`${m.in === 0 ? 'Today' : 'Tomorrow'} is marked on the calendar: ${m.label}${m.years > 0 ? ` (${m.years} years)` : ''}.`);
             const note = st.notes?.[iso(T.date)];
             if (note?.text && note.tell) state.push(`On today's page of the calendar the user wrote: ${String(note.text).slice(0, 80)}.`);

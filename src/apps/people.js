@@ -109,8 +109,6 @@ export default {
         const here = env.peek('scene')?.with ?? null;
         const notes = env.store.notes ?? {};
         const pick = Object.values(S.list).filter((p) => !p.gone && (here ? here.includes(p.name) : env.last - p.i <= 6)).slice(0, 5);
-        // with a memory extension on, only what the person wrote by hand about someone goes
-        if (env.share) { const mine = pick.filter((p) => notes[p.name]).map((p) => `${p.name}: ${notes[p.name]}.`); return mine.length ? { state: mine } : null; }
         const state = pick.filter((p) => p.about || notes[p.name]).map((p) => `${p.name}: ${[p.about, notes[p.name]].filter(Boolean).join('; ')}.`);
         // how the people on stage address each other (kept, so a nickname does not drift back to a full name)
         const names = new Set([...pick.map((p) => p.name), env.user].filter(Boolean));

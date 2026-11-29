@@ -55,9 +55,6 @@ export class Engine {
             card: (() => { const key = h.cardKey?.(); return key ? (((cfg.cards ??= {})[key] ??= {})[id] ??= {}) : {}; })(),
             ...h.names(),
             last,
-            // 「요약 확장이랑 같이 쓰기」: a memory extension already tells the main model who people are, where things
-            // stand and what day it is — apps keep recording, but leave those lines out of the note
-            share: !!cfg.share,
             // the newest reply slot even while it is still empty (a reroll being written): index or -1
             lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
             // the kind of generation being prepared ('normal', 'swipe', 'regenerate', 'continue', … or '' when none)
