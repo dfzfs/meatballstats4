@@ -20,6 +20,7 @@ test('a record line carries only what a summary should not miss', async () => {
     assert.equal(S.recordText(log[0]), '[Record] Date: 3월 2일 | Time: morning | Place: 항구');
     assert.equal(S.recordText(log[1]), '[Record] Person: 선장=배를 빌려주는 사람 | Promise: 하루>선장=내일 다시 오기');
     assert.equal(S.recordText(log[2]), '', 'weather alone is not worth a record');
+    assert.equal(S.recordText({ L: [['loc', '시장']], fixed: [] }), '', 'a change of place alone is not worth a record');
 });
 
 test('records go after their reply, never after the newest message, and pressing twice adds nothing', async () => {

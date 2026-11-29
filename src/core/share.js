@@ -20,7 +20,9 @@ export function recordText(e) {
         parts.push(`${label}: ${(k === 'date' || k === 'loc' ? vs.slice(-1) : vs.slice(0, 4)).join('; ')}`);
         if (k === 'date') { const t = clean(L.filter((l) => l[0] === 'time').at(-1)?.[1]).replace(/^[+\-][^,]*,?\s*/, ''); if (t) parts.push(`Time: ${t}`); }
     }
-    return parts.length ? `${RECORD_HEAD}${parts.join(' | ')}`.slice(0, 400) : '';
+    // a change of place alone is not worth a message: the place rides along when something else is recorded
+    if (!L.some((l) => l[0] !== 'loc' && KEEP.some(([k]) => k === l[0]) && clean(l[1]))) return '';
+    return `${RECORD_HEAD}${parts.join(' | ')}`.slice(0, 400);
 }
 
 // Puts a record message after every reply that has something to record (never after the newest message: the last
