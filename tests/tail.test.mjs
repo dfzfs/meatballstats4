@@ -84,3 +84,15 @@ test('the home screen marks exactly the apps whose records are handed over', asy
     }
     assert.deepEqual([...owners].sort(), [...SHARED].sort());
 });
+
+test('「AI에게 가리기」: a hidden app keeps recording, and none of its lines go to the main model', async () => {
+    const t = await world();
+    const before = t.E.note();
+    assert.ok(before.by.scene, 'scene has a line to send');
+    t.cfg.apps.scene = { mute: true };
+    const after = t.E.note();
+    assert.equal(after.by.scene, undefined);
+    assert.doesNotMatch(after.state + after.now, /항구|시장/);
+    assert.equal(t.state('scene').loc, '바닷가 마을 > 시장', 'the record goes on');
+    assert.match(t.E.tailFor(0), /📅 3월 2일/, 'and it is still handed to the memory extension');
+});

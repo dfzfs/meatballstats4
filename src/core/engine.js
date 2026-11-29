@@ -163,7 +163,7 @@ export class Engine {
     meter() { return meter({ reg: this.reg, states: this.states(), envOf: this.envOf }); }
 
     // ── note ──
-    note() { return this.reg.size ? compose({ reg: this.reg, states: this.states(), envOf: this.envOf }) : { state: '', now: '', by: {} }; }
+    note() { return this.reg.size ? compose({ reg: this.reg, states: this.states(), envOf: this.envOf, muted: (id) => !!this.host.cfg()?.apps?.[id]?.mute }) : { state: '', now: '', by: {} }; }
     // Puts the note where the next reply will see it. A slot is touched only when its text really changed,
     // so with nothing to say the outgoing prompt is never touched at all.
     refresh() {

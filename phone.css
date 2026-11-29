@@ -457,3 +457,5 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-ent.mb4-send > .mb4-app-ico::after { content: ''; position: absolute; top: -3px; right: -3px; width: 11px; height: 11px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px var(--bg, #fff); }
 .mb4-ent-parts i.mb4-send { position: relative; }
 .mb4-ent-parts i.mb4-send::after { content: ''; position: absolute; top: -2px; right: -2px; width: 7px; height: 7px; border-radius: 50%; background: #ff3b30; }
+.mb4-share.hid { background: #3a3a3c; color: #fff; }
+.mb4-notepre { margin: 2px 12px 8px; max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: 12px; }

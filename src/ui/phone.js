@@ -342,7 +342,9 @@ function drawHome(body) {
         // 🤝 with the memory-extension switch on, every entry says whether its records are handed over or stay Meatball's own
         const handed = on.filter((id) => SHARED.includes(id));
         const mark = !share ? '' : handed.length ? `<span class="mb4-share yes" title="요약 확장에 기록을 넘겨요">🤝 요약 확장에도${!single && handed.length < on.length ? ` · ${handed.map((id) => meta(id)?.name ?? id).join(' · ')}만` : ''}</span>` : '<span class="mb4-share no" title="요약 확장에 넘기지 않아요">미트볼만</span>';
-        return `<div class="mb4-ent on${share ? (handed.length ? ' mb4-shared' : ' mb4-own') : ''}${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${mark}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
+        const hid = on.filter((id) => appSet(id).mute);
+        const hidMark = hid.length ? `<span class="mb4-share hid" title="AI에게 가려 둔 앱">🙈 AI에게 가림${!single && hid.length < on.length ? ` · ${hid.map((id) => meta(id)?.name ?? id).join(' · ')}` : ''}</span>` : '';
+        return `<div class="mb4-ent on${share ? (handed.length ? ' mb4-shared' : ' mb4-own') : ''}${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${mark}${hidMark}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
     };
     const ext = R.externals().filter((a) => !homeOf(a.id) && R.isOn(a.id));
     const got = shelf.entries.filter((e) => e.apps.some((id) => R.isOn(id)));
@@ -433,7 +435,7 @@ function drawMarket(body) {
 }
 
 // ── one app ──
-function drawApp(body) { const id = view.slice(4); if (!R.engine.reg.get(id)) { go('home'); return; } mountApp(body, id); }
+function drawApp(body) { const id = view.slice(4); if (!R.engine.reg.get(id)) { go('home'); return; } mountApp(body, id); menuItems = [...menuItems, ...appMenu(id)]; $('[data-more]').hidden = false; const app = body.firstElementChild; if (app && EDITING.has(id)) { app.classList.add('mb4-editing'); app.querySelectorAll('details.mb4-edcard').forEach((d) => { d.open = true; }); } }
 function mountApp(body, id) {
     const def = R.engine.reg.get(id), E = R.engine;
     if (!def) { body.innerHTML = ''; return; }
@@ -518,6 +520,32 @@ function drawPage(body) {
     if (tab === 'all') (e.id === 'cast' ? castOverview : overview)(box, e); else appTab(box, tab, multi);
     wireSwitches(body);
 }
+// ⋯ › this app: 고치기 · AI에게 가리기 · AI에게 가는 글 보기 · 지우기 (the same four for every app)
+const noteLines = (id) => { try { const by = R.engine.note().by?.[id]; return { state: by?.state ?? [], now: by?.now ?? [] }; } catch (e) { return { state: [], now: [] }; } };
+const appSet = (id) => ((cfg().apps ??= {})[id] ??= {});
+function appMenu(id) {
+    const E = R.engine, a = meta(id) ?? E.reg.get(id) ?? {}, name = a.name ?? id, editing = EDITING.has(id), muted = !!appSet(id).mute;
+    const sends = typeof E.reg.get(id)?.note === 'function', L = noteLines(id), n = L.state.length + L.now.length;
+    return [{ sec: `${a.icon ?? ''} ${name}` },
+        { icon: editing ? '✔' : '✏️', label: editing ? '다 고쳤어요' : '고치기', sub: '적힌 내용을 직접 고쳐요', act: () => { if (EDITING.has(id)) EDITING.delete(id); else EDITING.add(id); draw(true); if (EDITING.has(id)) setTimeout(() => $('.mb4-body .mb4-edcard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); } },
+        ...(sends ? [
+            { icon: muted ? '👁' : '🙈', label: muted ? 'AI에게 다시 보내기' : 'AI에게 가리기', sub: muted ? '지금은 가려 둬서 AI에게 안 가요' : '기록은 계속하고, AI에게만 안 보내요', act: () => { appSet(id).mute = !muted; saveCfg(); E.touch(); E.refresh(); R.redrawFrame(); toast(muted ? `「${name}」을(를) 다시 AI에게 보내요.` : `「${name}」은(는) 이제 AI에게 안 보내요. 기록은 계속해요.`); draw(true); } },
+            { icon: '📄', label: 'AI에게 가는 글 보기', sub: muted ? '가려 둠 · 안 가요' : E.paused() ? '멈춤 중 · 안 가요' : n ? `지금 ${n}줄 가요` : '지금은 보낼 게 없어요', act: () => showNote(id) },
+        ] : [{ icon: '🍃', label: 'AI에게 보내는 글이 없는 앱이에요', disabled: true }]),
+        { icon: '🗑', label: `「${name}」 지우기`, sub: '🛍 마켓에서 다시 받을 수 있어요', act: async () => { await R.setApp(id, false); draw(true); } }];
+}
+// 📄 exactly what this app adds to the next prompt, as it will be sent
+function showNote(id) {
+    const E = R.engine, a = meta(id) ?? E.reg.get(id) ?? {}, L = noteLines(id), muted = !!appSet(id).mute;
+    const part = (title, list) => (list.length ? `<div class="mb4-menu-sec">${title}</div><pre class="mb4-pre mb4-notepre">${esc(list.map((l) => `- ${l}`).join('\n'))}</pre>` : '');
+    const none = muted ? '가려 둬서 AI에게 가지 않아요.' : E.paused() ? '멈춤 중이라 아무것도 가지 않아요.' : !hasChat() ? '채팅을 열면 보여요.' : '지금은 보낼 게 없어요. 보낼 일이 생겼을 때만 보내요.';
+    const box = $('.mb4-menu-box');
+    box.innerHTML = `<div class="mb4-menu-sec"><b>${a.icon ?? ''} ${esc(a.name ?? id)}</b> — 다음 답에 AI에게 가는 글</div>
+        ${L.state.length + L.now.length && !muted ? part('늘 참고하라고 보내는 줄', L.state) + part('이번 답에만 보내는 줄', L.now) : `<div class="mb4-menu-sec">${none}</div>`}
+        <button class="mb4-menu-it" data-x><i>✕</i><span>닫기</span></button>`;
+    box.querySelector('[data-x]').addEventListener('click', () => closeMenu());
+    $('.mb4-menu').classList.add('on');
+}
 // 이 / 가 after a Korean word (가 after a vowel or a non-Korean letter)
 const iga = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '이' : '가'; };
 function appTab(box, id, multi) {
@@ -528,9 +556,8 @@ function appTab(box, id, multi) {
         return;
     }
     const editing = EDITING.has(id);
-    // a chat screen (📞 연락 · 💬 단체방) shows only the conversation: 고치기 · 끄기 go into ⋯
-    const chatty = !!R.engine.reg.get(id)?.chat;
-    box.innerHTML = chatty ? '<div></div>' : `<div></div><div class="mb4-tabfoot">${badge(a?.cost)}<button class="mb4-btn ${editing ? '' : 'ghost '}sm" data-editmode>${editing ? '✔ 다 고쳤어요' : '✏️ 고치기'}</button><button class="mb4-link" data-turnoff>${multi ? `「${esc(a?.name ?? id)}」 지우기` : '지우기'}</button></div>`;
+    // nothing sits under an app's screen: 고치기 · AI에게 가리기 · 지우기 are all in ⋯ (top right)
+    box.innerHTML = '<div></div>';
     mountApp(box.firstElementChild, id);
     // an app that leans on another one that is off says so, with a way to switch it on
     const miss = (a?.needs ?? []).filter(([nid]) => !R.isOn(nid));
@@ -538,18 +565,12 @@ function appTab(box, id, multi) {
         box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 없어요 — ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">받기</button></div>`).join('')}</div>`);
         box.querySelectorAll('[data-needon]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const why = await R.setApp(b.dataset.needon, true); if (why) toast('받지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); }));
     }
-    if (chatty) {
-        menuItems = [...menuItems, { sec: '이 앱' },
-            { icon: editing ? '✔' : '✏️', label: editing ? '다 고쳤어요' : '고치기', sub: '주고받은 말 · 요약을 직접 고쳐요', act: () => { if (EDITING.has(id)) EDITING.delete(id); else EDITING.add(id); draw(true); } },
-            { icon: '🗑', label: `「${a?.name ?? id}」 지우기`, sub: '🛍 마켓에서 다시 받을 수 있어요', act: async () => { await R.setApp(id, false); draw(true); } }];
-        $('[data-more]').hidden = false;
-    }
+    menuItems = [...menuItems, ...appMenu(id)];
+    $('[data-more]').hidden = false;
     // one 「✏️ 고치기」 for the whole app: every edit box of this app shows, already open; pressed again, they all go away
     const app = box.firstElementChild;
     app.classList.toggle('mb4-editing', editing);
     if (editing) { app.querySelectorAll('details.mb4-edcard').forEach((d) => { d.open = true; }); if (!app.querySelector('.mb4-edcard')) app.insertAdjacentHTML('beforeend', kit.hint('이 앱은 위 화면에서 바로 고쳐요.')); }
-    box.querySelector('[data-editmode]')?.addEventListener('click', () => { if (EDITING.has(id)) EDITING.delete(id); else EDITING.add(id); draw(true); if (EDITING.has(id)) setTimeout(() => $('.mb4-body .mb4-edcard')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); });
-    box.querySelector('[data-turnoff]')?.addEventListener('click', async () => { await R.setApp(id, false); draw(true); });
 }
 const offRow = (off) => (off.length ? `<div class="mb4-offrow"><small>꺼져 있어요 · 누르면 켜요</small>${off.map((id) => `<label class="mb4-offchip"><input type="checkbox" data-app="${id}"><span>${meta(id)?.icon ?? ''} ${esc(meta(id)?.name ?? id)}</span></label>`).join('')}</div>` : '');
 // Front page of a several-app entry: what each switched-on part has to show, each a door to its own tab.

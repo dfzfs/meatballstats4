@@ -6,7 +6,8 @@ export const NOW_HEAD = '[For this reply only]';
 // An app may screen every OTHER app's lines (optional `screen(line, fromId, state, env)`): false = the line is held back,
 // a string = the line goes out as that string instead (a word taken out), anything else = untouched.
 // With no screening app on, nothing is looked at twice.
-export function compose({ reg, states = {}, envOf = () => ({}) }) {
+// muted(id): the person hid this app from the main model (「AI에게 가리기」) — it keeps recording, its lines stay home.
+export function compose({ reg, states = {}, envOf = () => ({}), muted = () => false }) {
     const state = [], now = [], by = {}, screened = [];
     const screens = reg.list().filter((a) => typeof a.screen === 'function');
     // -> the line to send ('' = held back)
@@ -23,7 +24,7 @@ export function compose({ reg, states = {}, envOf = () => ({}) }) {
     };
     const lines = (list, from) => (list ?? []).map((x) => String(x ?? '').trim()).filter(Boolean).map((x) => (screens.length ? pass(x, from) : x)).filter(Boolean);
     for (const app of reg.list()) {
-        if (!app.note) continue;
+        if (!app.note || muted(app.id)) continue;
         let n = null;
         try { n = app.note(states[app.id], envOf(app.id)); } catch (e) { n = null; }
         if (!n) continue;
