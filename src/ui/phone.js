@@ -517,7 +517,7 @@ function appTab(box, id, multi) {
     // an app that leans on another one that is off says so, with a way to switch it on
     const miss = (a?.needs ?? []).filter(([nid]) => !R.isOn(nid));
     if (miss.length) {
-        box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 꺼져 있어서 ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">켜기</button></div>`).join('')}</div>`);
+        box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 꺼져 있어요 — ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">켜기</button></div>`).join('')}</div>`);
         box.querySelectorAll('[data-needon]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const why = await R.setApp(b.dataset.needon, true); if (why) toast('켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); }));
     }
     if (chatty) {
