@@ -15,6 +15,15 @@ const SLOT = { state: { key: `${KEY}_state`, depth: 1 }, now: { key: `${KEY}_now
 const AFTER_REPLY = 2500, GAP = 4000, TIMEOUT = 120000, ROOM = 8192;
 
 const Q = { timer: null, lastCall: 0, generating: false, calls: [], fails: 0, notBefore: 0, cont: null, told: false };
+// Is the main reply being written right now? The application does not always say when a generation ended (one that
+// failed before it began — no connection — ends without a word), so the flag is believed only while the stop button shows.
+const stopShown = () => { try { const el = document.getElementById('mes_stop'); return !el || getComputedStyle(el).display !== 'none'; } catch (e) { return true; } };
+function writing() {
+    if (!Q.generating) return false;
+    if (Date.now() - (Q.genAt ?? 0) < 5000 || stopShown()) return true;
+    Q.generating = false; Q.gen = '';
+    return false;
+}
 const PER_MINUTE = 6, WAIT_LIMIT = 60000, COOL = 600000;
 const limited = (msg) => /429|too many requests|rate.?limit|quota|overloaded/i.test(String(msg));
 // Every model call Meatball makes goes through here: the chosen connection profile, or the main connection.
@@ -141,7 +150,7 @@ export function syncTails({ all = false } = {}) {
     for (let i = all || !want ? 0 : Math.max(0, chat.length - RECENT); i < chat.length; i++) {
         const m = chat[i];
         if (!m || m.is_user) continue;
-        if (Q.generating && i === chat.length - 1) continue;   // being written right now
+        if (writing() && i === chat.length - 1) continue;   // being written right now
         if (!want) {
             if (Array.isArray(m.swipes)) m.swipes = m.swipes.map((t) => (hasTail(t) ? body(t) : t));
             if (hasTail(m.mes)) { m.mes = body(m.mes); changed.push(i); }
@@ -160,12 +169,12 @@ export function syncTails({ all = false } = {}) {
 }
 host.afterRead = (o) => syncTails(o);
 // our saves wait while a reply is being written and for a moment after the application saved it (see host.saveChat)
-holdSaves(() => Q.generating || Date.now() - (Q.savedAt ?? 0) < 2500);
+holdSaves(() => writing() || Date.now() - (Q.savedAt ?? 0) < 2500);
 
 // ── reader queue: one call at a time, never while the main reply is being written ──
 export function kick(delay = AFTER_REPLY) { clearTimeout(Q.timer); Q.timer = setTimeout(tick, delay); Q.timer?.unref?.(); }
 async function tick() {
-    if (!cfg().on || !hasChat() || Q.generating || engine.busy || !engine.reg.keys().length) return;
+    if (!cfg().on || !hasChat() || writing() || engine.busy || !engine.reg.keys().length) return;
     try { syncTails(); } catch (e) { console.warn('[meatball] record lines', e); }
     const now = Date.now();
     Q.calls = Q.calls.filter((t) => now - t < 60000);
@@ -262,7 +271,7 @@ const H = {
     edit: () => { engine.onChat(); kick(); },
     genStart: (type, opts, dry) => {
         if (quiet(type, opts, dry)) return;
-        Q.generating = true;
+        Q.generating = true; Q.genAt = Date.now();
         Q.gen = Q.made = String(type || 'normal');
         const last = [...(ctx().chat ?? [])].reverse().find(isReply);
         // the reply is about to be extended: its block comes off first (new text must join the story, not the block)
