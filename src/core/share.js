@@ -3,7 +3,7 @@
 //   1. one line through the extension's own "remember this" slash command (found by its shape, never by name);
 //   2. small record messages placed in the chat after the reply they belong to (a memory extension reads the chat).
 // Record messages never go to the main model (index.js takes them out of the prompt) and Meatball itself skips them.
-import { isRecord, isReply } from './text.js';
+import { isRecord, isReply, fingerprint, hasTail } from './text.js';
 import { dayKo } from './clock.js';
 
 // Only what a summary should not miss: when, where, who came or went, how two people stand, promises.
@@ -108,4 +108,27 @@ export function tailText(e, { now = null, before = null, start = '' } = {}) {
     const place = plain(String(now?.loc ?? L.filter((l) => l[0] === 'loc').at(-1)?.[1] ?? '').split('>').map((x) => x.trim()).filter(Boolean).slice(-2).join(' ')).slice(0, 40);
     const bar = [date ? `📅 ${date}` : '', tod ? `🕗 ${tod}` : '', place ? `📍 ${place}` : ''].filter(Boolean);
     return [bar.length ? `[ ${bar.join(' · ')} ]` : '', ...rest].filter(Boolean).join('\n').slice(0, 500);
+}
+
+// Which replies get their line now. A reply's text is changed ONCE, right after it was read, and never again — a memory
+// extension that already summarised a reply must not find it changed later.
+//   mode 'new': the newest few replies that were read and never decided on · 'old': decide on everything read so far
+//   without writing anything (the switch was just turned on, or old replies were read in bulk) · 'all': the person
+//   asked for the old replies too (before a first summary): every read reply that has no line yet
+// words: Map(index -> text | '') from the engine · done: { fingerprint: 1 } kept with the chat (changed in place)
+// -> { put: [{ i, text }], marked: how many were newly decided }
+export function tailPlan({ chat = [], words = new Map(), done = {}, mode = 'new', recent = 8, skipLast = false }) {
+    const put = [];
+    let marked = 0;
+    for (let i = mode === 'new' ? Math.max(0, chat.length - recent) : 0; i < chat.length; i++) {
+        const m = chat[i], text = words.get(i);
+        if (!isReply(m) || text == null) continue;            // not a reply, or not read yet
+        if (skipLast && i === chat.length - 1) continue;      // being written right now
+        const fp = fingerprint(m);
+        if (hasTail(m.mes)) { if (!done[fp]) { done[fp] = 1; marked++; } continue; }   // already has its line: left as it is
+        if (mode !== 'all' && done[fp]) continue;
+        if (!done[fp]) { done[fp] = 1; marked++; }
+        if (mode !== 'old' && text) put.push({ i, text });
+    }
+    return { put, marked };
 }

@@ -1,6 +1,7 @@
 // Wires the engine to the chat application: events, the reader queue, the prompt slots and app loading.
 // Loaded only when the master switch is on. Listeners exist only while at least one app is on.
 import { Engine } from '../core/engine.js';
+import { tailPlan } from '../core/share.js';
 import { checkDef, API } from '../core/registry.js';
 import { ctx, cfg, saveCfg, store, saveChat, holdSaves, names, cardKey, hasChat, toast, KEY, VERSION } from './host.js';
 import { fingerprint, isReply, body, hasTail, withTail } from '../core/text.js';
@@ -128,47 +129,51 @@ export const engine = new Engine(host);
 // script (installed and removed here, never by the person) hides it on screen and in the prompt; the stored text keeps it.
 const RX_ID = 'mb4-tail-hide', RECENT = 8;
 export const tailsWanted = () => !!cfg().on && !!cfg().share;
-export function tailRegex(on) {
+// The hiding rule stays once the switch has ever been on: lines already in chats must stay hidden.
+export function tailRegex(on = !!cfg().share || !!cfg().tailRx) {
     try {
         const list = (ctx().extensionSettings.regex ??= []), at = list.findIndex((r) => r?.id === RX_ID);
         if (on && at < 0) list.push({ id: RX_ID, scriptName: '미트볼 — 답 끝 기록 한 줄 숨기기 (자동)', findRegex: '/\\s*<meatball4>[\\s\\S]*?<\\/meatball4>/g', replaceString: '', trimStrings: [], placement: [2], disabled: false, markdownOnly: true, promptOnly: true, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null });
         else if (!on && at >= 0) list.splice(at, 1);
         else return false;
+        if (on) cfg().tailRx = true;
         saveCfg();
         return true;
     } catch (e) { console.warn('[meatball] could not set the hiding rule', e); return false; }
 }
 const setText = (m, text) => { m.mes = text; if (Array.isArray(m.swipes) && Number.isInteger(m.swipe_id) && m.swipes[m.swipe_id] != null) m.swipes[m.swipe_id] = text; };
-// Brings the blocks in line with the records. all: the whole chat (the switch was flipped) — otherwise the newest few.
+// A reply gets its line once, right after it was read, and is never touched again (see core/share.js tailPlan).
+// mode: 'new' (the newest replies) · 'old' (decide on what is read without writing) · 'all' (the person asked: old replies too)
 // -> how many replies were changed
-export function syncTails({ all = false } = {}) {
-    const c = ctx(), chat = c.chat ?? [], want = tailsWanted();
-    if (!hasChat() || !chat.length) return 0;
-    if (want && engine.paused()) return 0;
-    if (!want && !chat.some((m) => hasTail(m?.mes) || m?.swipes?.some?.(hasTail))) return 0;
-    const changed = [];
-    let words = null;
-    try { words = want ? engine.tails() : null; } catch (e) { words = new Map(); }
-    for (let i = all || !want ? 0 : Math.max(0, chat.length - RECENT); i < chat.length; i++) {
-        const m = chat[i];
-        if (!m || m.is_user) continue;
-        if (writing() && i === chat.length - 1) continue;   // being written right now
-        if (!want) {
-            if (Array.isArray(m.swipes)) m.swipes = m.swipes.map((t) => (hasTail(t) ? body(t) : t));
-            if (hasTail(m.mes)) { m.mes = body(m.mes); changed.push(i); }
-            continue;
-        }
-        const text = words.get(i);
-        if (text == null) continue;
-        const next = withTail(m.mes, text);
-        if (next !== m.mes) { setText(m, next); changed.push(i); }
-    }
-    if (!changed.length) return 0;
-    for (const i of changed) { try { c.updateMessageBlock?.(i, chat[i]); } catch (e) { /* drawn again with the chat */ } }
-    saveChat();
-    return changed.length;
+export function syncTails({ mode = 'new' } = {}) {
+    const c = ctx(), chat = c.chat ?? [];
+    if (!hasChat() || !chat.length || !tailsWanted() || engine.paused()) return 0;
+    const st = store(true);
+    let words = new Map();
+    try { words = engine.tails(); } catch (e) { return 0; }
+    const { put, marked } = tailPlan({ chat, words, done: (st.tl ??= {}), mode, recent: RECENT, skipLast: writing() });
+    for (const { i, text } of put) { setText(chat[i], withTail(chat[i].mes, text)); try { c.updateMessageBlock?.(i, chat[i]); } catch (e) { /* drawn again with the chat */ } }
+    if (put.length || marked) saveChat();
+    return put.length;
 }
-host.afterRead = (o) => syncTails(o);
+// How many old replies could still get a line (read, something to say, no line yet): for the button's label.
+export function tailTodo() {
+    try { const chat = ctx().chat ?? [], words = engine.tails(); let n = 0; chat.forEach((m, i) => { if (isReply(m) && words.get(i) && !hasTail(m.mes)) n++; }); return n; } catch (e) { return 0; }
+}
+export const tailCount = () => (ctx().chat ?? []).filter((m) => hasTail(m?.mes)).length;
+// Takes every line out of this chat (asked for by the person, with the switch off). -> how many replies were changed
+export function clearTails() {
+    const c = ctx(), chat = c.chat ?? [];
+    let n = 0;
+    chat.forEach((m, i) => {
+        if (!m || m.is_user) return;
+        if (Array.isArray(m.swipes)) m.swipes = m.swipes.map((t) => (hasTail(t) ? body(t) : t));
+        if (hasTail(m.mes)) { m.mes = body(m.mes); n++; try { c.updateMessageBlock?.(i, m); } catch (e) { /* drawn again with the chat */ } }
+    });
+    if (n) saveChat();
+    return n;
+}
+host.afterRead = (o) => syncTails({ mode: o?.old ? 'old' : 'new' });
 // our saves wait while a reply is being written and for a moment after the application saved it (see host.saveChat)
 holdSaves(() => writing() || Date.now() - (Q.savedAt ?? 0) < 2500);
 
@@ -254,7 +259,7 @@ async function carry() {
     } catch (e) { console.warn('[meatball] could not carry earlier settings', e); }
 }
 const H = {
-    chat: () => { engine.clear(); engine.onChat(); carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); }); if (!tailsWanted()) { try { syncTails({ all: true }); } catch (e) { /* next time */ } } kick(); },
+    chat: () => { engine.clear(); engine.onChat(); carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); try { syncTails({ mode: 'old' }); } catch (e) { /* next time */ } }); kick(); },
     reply: () => {
         Q.savedAt = Date.now();
         // the application may say "generation ended" before or after the reply arrives (streaming: before), so the
@@ -406,9 +411,9 @@ export async function boot() {
     for (const a of BUILTIN) if (appCfg(a.id).on === true) { const def = await loadBuiltin(a.id).catch(() => null); if (def) plug(def); }
     for (const def of EXT.values()) if (isOn(def.id) && !engine.reg.has(def.id)) plug(def);   // switched back on after a master-off
     openQueue();
-    tailRegex(tailsWanted());
+    tailRegex();
     settle();
-    if (hasChat()) carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); });
+    if (hasChat()) carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); try { syncTails({ mode: 'old' }); } catch (e) { /* next time */ } });
 }
 // Master switch off: nothing listens, nothing is in the prompt.
 export function shutdown() { for (const a of active()) unplug(a.id); listen(false); chrome(false); host.changed(); }

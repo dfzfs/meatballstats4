@@ -104,3 +104,28 @@ test('a loose date ("November") gives way to the counted day; a date that names 
     t.record(4, [['date', 'March 9, 1702 (Thursday)'], ['npc', '상인=과일을 파는 사람']]);
     assert.match(t.E.tailFor(4), /^\[ 📅 March 9, 1702 \(Thursday\) · /);
 });
+
+test('a reply gets its line once: old replies are left alone, a line is never rewritten, the button reaches old replies', async () => {
+    const t = await world();
+    const words = () => t.E.tails();
+    const done = {};
+    // the switch is turned on in a chat that was already read: nothing is written
+    let p = S.tailPlan({ chat: t.chat, words: words(), done, mode: 'old' });
+    assert.deepEqual(p.put, []); assert.equal(p.marked, 3);
+    assert.deepEqual(S.tailPlan({ chat: t.chat, words: words(), done, mode: 'new' }).put, [], 'still nothing on the next look');
+    // a new reply arrives and is read: only that one gets a line
+    t.chat.push({ is_user: true, name: '하루', mes: '또 올게요.' }, { is_user: false, name: '도윤', mes: '상인이 손을 흔들었다.' });
+    t.record(6, [['npc', '상인=과일을 파는 사람']]);
+    p = S.tailPlan({ chat: t.chat, words: words(), done, mode: 'new' });
+    assert.deepEqual(p.put.map((x) => x.i), [6]);
+    t.chat[6].mes = T.withTail(t.chat[6].mes, p.put[0].text);
+    // what was recorded for it changes later (a correction, a different date count): its line stays as written
+    t.record(6, [['npc', '상인=과일을 파는 사람'], ['promise', '하루>상인=사과 사기']]);
+    assert.deepEqual(S.tailPlan({ chat: t.chat, words: words(), done, mode: 'new' }).put, []);
+    assert.doesNotMatch(t.chat[6].mes, /사과 사기/);
+    // the person asks for the old replies too (before a first summary): every read reply without a line, never one that has it
+    p = S.tailPlan({ chat: t.chat, words: words(), done, mode: 'all' });
+    assert.deepEqual(p.put.map((x) => x.i), [0, 2]);
+    // a reply still being written is skipped
+    assert.deepEqual(S.tailPlan({ chat: t.chat, words: words(), done: {}, mode: 'all', skipLast: true }).put.map((x) => x.i), [0, 2]);
+});
