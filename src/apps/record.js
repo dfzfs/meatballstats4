@@ -40,6 +40,7 @@ export function checkRows(st, log, ownerOf = null) {
         if (F.length) for (const x of F.slice(0, 4)) { const pct = Math.round(x.fixed / (x.read + x.fixed) * 100); add(pct >= 25 ? 'bad' : pct >= 10 ? 'mid' : 'good', `${appName(x.app)} 정확도`, `읽은 ${x.read + x.fixed}줄 중 ${x.fixed}줄을 손으로 고쳤어요 (${pct}%)${pct >= 25 ? ' · 자주 틀려요. 읽는 AI를 더 똑똑한 모델로 바꾸거나 이 앱을 꺼 보세요' : ''}`); }
         else if (log.some((e) => (e.L ?? []).length)) add('good', '정확도', '아직 손으로 고친 줄이 없어요');
     }
+    if (st.share) add('good', '같이 쓰기 모드', '요약 확장이 알려 주는 것은 쪽지에서 빼고 있어요 (⚙️ 설정에서 끌 수 있어요)');
     if (st.noteChars > NOTE_BIG) add('mid', '본편 쪽지', `${st.noteChars}자 · 답마다 이만큼 더 들어가요. 많이 쓰는 앱: ${(st.noteBy ?? []).slice(0, 3).map(([a, n]) => `${appName(a)} ${n}자`).join(' · ')}`);
     else if (st.noteChars) add('good', '본편 쪽지', `${st.noteChars}자`);
     if (st.promptChars > 6000) add('mid', '읽는 프롬프트', `${st.promptChars}자 · 앱을 줄이면 빨라져요`);

@@ -213,9 +213,9 @@ export default {
         if (pr && T.press[pr.kind]) top.push(fill(T.press[pr.kind], { a: pr.a, b: pr.b }));
         for (const P of recent) {
             const fr = isFriend(P), lvl = fr ? Math.min(P.lvl, 2) : P.lvl;
-            now.push(T.pace(P, lvl));
+            if (!env.share) now.push(T.pace(P, lvl));   // where a pair stands is the memory extension's to tell; the person's own switches below still go
             if (fr) state.push(T.friend(P));
-            else if (cfg) now.push(T.stage(P, stageOf(P, cfg.at ?? DEFAULT_AT)));
+            else if (cfg && !env.share) now.push(T.stage(P, stageOf(P, cfg.at ?? DEFAULT_AT)));
             const y = P.yields.filter((x) => last - x.i <= 6);
             if (y.length >= 2) now.push(T.yields(y[0].who, y.length));
             // refusals that hold until the story moves them; asking again meets a shorter no
