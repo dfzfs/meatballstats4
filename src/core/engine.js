@@ -18,7 +18,8 @@ import { parseAnswer, brokenKind, validate } from './parse.js';
 import { fold, pending, prune, unread } from './ledger.js';
 import { compose } from './note.js';
 import { meter } from './meter.js';
-import { cleanText, fingerprint, isReply, isUserTurn } from './text.js';
+import { cleanText, fingerprint, isReply, isUserTurn, isRecord, body } from './text.js';
+import { tailText, tailWorth } from './share.js';
 
 export const STORE_V = 1;
 // Lines the reader wrote that were not kept, kept beside the record for the "how it was judged" view (small: 6 at most).
@@ -55,8 +56,11 @@ export class Engine {
             card: (() => { const key = h.cardKey?.(); return key ? (((cfg.cards ??= {})[key] ??= {})[id] ??= {}) : {}; })(),
             ...h.names(),
             last,
+            // 「요약 확장이랑 같이 쓰기」: a memory extension already tells the main model who people are, where things
+            // stand and what day it is — apps keep recording, but leave those lines out of the note
+            share: !!cfg.share,
             // the newest reply slot even while it is still empty (a reroll being written): index or -1
-            lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
+            lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (isRecord(m)) continue; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
             // the kind of generation being prepared ('normal', 'swipe', 'regenerate', 'continue', … or '' when none)
             gen: h.gen?.() ?? '',
             // is the newest message the person's own (a reply to it is about to be written)?
@@ -118,6 +122,30 @@ export class Engine {
             const fp = fingerprint(m), rec = st?.ev?.[fp];
             out.push({ i, fp, read: !!rec, L: rec?.L ?? [], fixed: st?.fix?.[fp] ?? [], fail: rec?.fail ?? '', D: rec?.D ?? [], ks: rec?.ks ?? '', src: rec?.src ?? '', cont: !!rec?.cont });
         });
+        return out;
+    }
+    // 「답 끝에 기록 한 줄」: the words for reply i, from what was recorded for it and the story clock at that point.
+    // '' = nothing worth a line · null = not read yet (leave the reply as it is)
+    tailFor(i) { const t = this.tails().get(i); return t === undefined ? null : t; }
+    // The same for every reply at once, in ONE walk through the chat: Map(index -> words). Unread replies are left out.
+    tails() {
+        const chat = this.host.chat(), st = this.host.store(false), out = new Map();
+        if (!st?.ev) return out;
+        const scene = this.reg.has('scene'), snap = (S) => (S ? { day: S.day, date: S.date, tod: S.tod, loc: S.loc, cal: S.cal, hrs: S.hrs, vague: S.vague, fz: S.fz } : null);
+        let before = null;
+        const one = (i, now) => {
+            const m = chat[i];
+            if (!isReply(m)) return;
+            const fp = fingerprint(m), rec = st.ev[fp];
+            if (!rec) return;
+            const e = { L: rec.L ?? [], fixed: st.fix?.[fp] ?? [] };
+            out.set(i, tailWorth(e) ? tailText(e, { now, before, start: st.apps?.calendar?.start ?? '' }) : '');
+        };
+        this.folding = true;
+        try {
+            if (scene) { before = snap(this.reg.get('scene').start?.(this.envOf('scene'))); fold({ chat, records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, each: (i, S) => { const now = snap(S.scene); one(i, now); before = now; } }); }
+            else chat.forEach((m, i) => one(i, null));
+        } catch (x) { /* nothing to hang this time */ } finally { this.folding = false; }
         return out;
     }
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
@@ -193,7 +221,7 @@ export class Engine {
                 this.stats.status = 'ok';
             }
         } finally { this.busy = false; }
-        if (calls) { prune(st.ev, this.host.chat(), 400, st); this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); }
+        if (calls) { prune(st.ev, this.host.chat(), 400, st); this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); try { this.host.afterRead?.(); } catch (e) { /* optional */ } }
         return calls;
     }
     // Read one reply again on request (the person saw it was read wrong).
@@ -204,7 +232,7 @@ export class Engine {
         for (let j = i - 1; j >= 0; j--) { if (isUserTurn(chat[j])) { user = chat[j].mes ?? ''; break; } if (isReply(chat[j])) break; }
         const st = this.host.store(true);
         delete (st.ev ??= {})[fingerprint(m)];
-        return this.read({ force: { i, fp: fingerprint(m), reply: m.mes, user } });
+        return this.read({ force: { i, fp: fingerprint(m), reply: body(m.mes), user } });
     }
 
     // The newest reply was extended, not replaced: its record and hand-made corrections move to the longer text.
@@ -217,7 +245,7 @@ export class Engine {
         st.ev[fp] = { ...st.ev[oldFp], t: Date.now(), cont: true };
         if (st.fix?.[oldFp]) { st.fix[fp] = st.fix[oldFp]; delete st.fix[oldFp]; }
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
-        const added = String(m.mes ?? '').slice(oldLen);
+        const added = body(m.mes).slice(oldLen);
         if (cleanText(added).length < minAdded || !this.reg.keys().length) return 0;
         return this.read({ force: { i, fp, reply: added, user: '', merge: true } });
     }
@@ -274,6 +302,7 @@ export class Engine {
         } finally { this.busy = false; }
         if (calls) this.host.saveChat();
         this.touch(); this.refresh(); this.host.changed();
+        if (calls) { try { this.host.afterRead?.({ all: true }); } catch (e) { /* optional */ } }
         return { done, total: all.length, calls };
     }
     // Records brought in from somewhere else (an earlier generation's data): never overwrite what is already here.

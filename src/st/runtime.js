@@ -3,7 +3,7 @@
 import { Engine } from '../core/engine.js';
 import { checkDef, API } from '../core/registry.js';
 import { ctx, cfg, saveCfg, store, saveChat, holdSaves, names, cardKey, hasChat, toast, KEY, VERSION } from './host.js';
-import { fingerprint, isReply } from '../core/text.js';
+import { fingerprint, isReply, body, hasTail, withTail } from '../core/text.js';
 import { BUILTIN } from '../apps/catalog.js';
 
 const IN_CHAT = 1, SYSTEM = 0;
@@ -15,6 +15,15 @@ const SLOT = { state: { key: `${KEY}_state`, depth: 1 }, now: { key: `${KEY}_now
 const AFTER_REPLY = 2500, GAP = 4000, TIMEOUT = 120000, ROOM = 8192;
 
 const Q = { timer: null, lastCall: 0, generating: false, calls: [], fails: 0, notBefore: 0, cont: null, told: false };
+// Is the main reply being written right now? The application does not always say when a generation ended (one that
+// failed before it began — no connection — ends without a word), so the flag is believed only while the stop button shows.
+const stopShown = () => { try { const el = document.getElementById('mes_stop'); return !el || getComputedStyle(el).display !== 'none'; } catch (e) { return true; } };
+function writing() {
+    if (!Q.generating) return false;
+    if (Date.now() - (Q.genAt ?? 0) < 5000 || stopShown()) return true;
+    Q.generating = false; Q.gen = '';
+    return false;
+}
 const PER_MINUTE = 6, WAIT_LIMIT = 60000, COOL = 600000;
 const limited = (msg) => /429|too many requests|rate.?limit|quota|overloaded/i.test(String(msg));
 // Every model call Meatball makes goes through here: the chosen connection profile, or the main connection.
@@ -46,12 +55,12 @@ async function linkedBooks() {
 }
 const loreText = (e) => `[LORE${e.constant ? ' ALWAYS' : ''} ${(e.key ?? []).join(', ') || e.comment || ''}]\n${String(e.content ?? '')}`;
 function chatPart(kind) {
-    const c = ctx(), ch = c.characters?.[c.characterId] ?? {}, chat = (c.chat ?? []).filter((m) => !m.is_system);
+    const c = ctx(), ch = c.characters?.[c.characterId] ?? {}, chat = (c.chat ?? []).filter((m) => !m.is_system && !m.extra?.mb4_record);
     const cards = c.groupId ? (c.groups ?? []).find((g) => g.id === c.groupId)?.members?.map((av) => c.characters?.find((x) => x.avatar === av)).filter(Boolean) ?? [] : [ch];
     if (kind === 'card') return cards.map((x) => { const t = [x.description, x.personality, x.scenario, x.mes_example].filter(Boolean).join('\n'); return t ? `[CARD ${x.name ?? ''}]\n${t}` : ''; }).filter(Boolean).join('\n\n');
     if (kind === 'persona') { const t = c.powerUserSettings?.persona_description ?? ''; return t ? `[USER ${c.name1 ?? ''}]\n${t}` : ''; }
     if (kind === 'first') { const t = chat[0]?.mes ?? ch.first_mes ?? ''; return t ? `[FIRST MESSAGE]\n${t}` : ''; }
-    if (kind === 'recent') { const r = chat.slice(Math.max(1, chat.length - 6)); return r.length ? `[RECENT CHAT]\n${r.map((m) => `${m.name}: ${String(m.mes ?? '')}`).join('\n')}` : ''; }
+    if (kind === 'recent') { const r = chat.slice(Math.max(1, chat.length - 6)); return r.length ? `[RECENT CHAT]\n${r.map((m) => `${m.name}: ${body(m.mes)}`).join('\n')}` : ''; }
     return '';
 }
 const SRC_BASE = [['card', '🃏 캐릭터 카드'], ['persona', '🙋 내 페르소나'], ['first', '💬 첫 메시지'], ['recent', '🕰 최근 대화 6개']];
@@ -106,20 +115,68 @@ const host = {
         try {
             const c = ctx();
             if (typeof c.getWorldInfoPrompt !== 'function') return '';
-            const recent = (c.chat ?? []).filter((m) => !m.is_system).slice(-8).map((m) => String(m.mes ?? '')).reverse();
+            const recent = (c.chat ?? []).filter((m) => !m.is_system && !m.extra?.mb4_record).slice(-8).map((m) => body(m.mes)).reverse();
             const r = await c.getWorldInfoPrompt(recent, budget, true);
             return String(r?.worldInfoString ?? [r?.worldInfoBefore, r?.worldInfoAfter].filter(Boolean).join('\n') ?? '').trim();
         } catch (e) { return ''; }
     },
 };
 export const engine = new Engine(host);
+
+// ── 「답 끝에 기록 한 줄」 (part of ⚙️ 설정 › 함께 쓰기 › 요약 확장이랑 같이 쓰기): after a reply was read, Meatball hangs a short block on its end so a
+// memory extension sees the date, new people and promises. The model never writes it and never sees it: one regex
+// script (installed and removed here, never by the person) hides it on screen and in the prompt; the stored text keeps it.
+const RX_ID = 'mb4-tail-hide', RECENT = 8;
+export const tailsWanted = () => !!cfg().on && !!cfg().share;
+export function tailRegex(on) {
+    try {
+        const list = (ctx().extensionSettings.regex ??= []), at = list.findIndex((r) => r?.id === RX_ID);
+        if (on && at < 0) list.push({ id: RX_ID, scriptName: '미트볼 — 답 끝 기록 한 줄 숨기기 (자동)', findRegex: '/\\s*<meatball4>[\\s\\S]*?<\\/meatball4>/g', replaceString: '', trimStrings: [], placement: [2], disabled: false, markdownOnly: true, promptOnly: true, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null });
+        else if (!on && at >= 0) list.splice(at, 1);
+        else return false;
+        saveCfg();
+        return true;
+    } catch (e) { console.warn('[meatball] could not set the hiding rule', e); return false; }
+}
+const setText = (m, text) => { m.mes = text; if (Array.isArray(m.swipes) && Number.isInteger(m.swipe_id) && m.swipes[m.swipe_id] != null) m.swipes[m.swipe_id] = text; };
+// Brings the blocks in line with the records. all: the whole chat (the switch was flipped) — otherwise the newest few.
+// -> how many replies were changed
+export function syncTails({ all = false } = {}) {
+    const c = ctx(), chat = c.chat ?? [], want = tailsWanted();
+    if (!hasChat() || !chat.length) return 0;
+    if (want && engine.paused()) return 0;
+    if (!want && !chat.some((m) => hasTail(m?.mes) || m?.swipes?.some?.(hasTail))) return 0;
+    const changed = [];
+    let words = null;
+    try { words = want ? engine.tails() : null; } catch (e) { words = new Map(); }
+    for (let i = all || !want ? 0 : Math.max(0, chat.length - RECENT); i < chat.length; i++) {
+        const m = chat[i];
+        if (!m || m.is_user) continue;
+        if (writing() && i === chat.length - 1) continue;   // being written right now
+        if (!want) {
+            if (Array.isArray(m.swipes)) m.swipes = m.swipes.map((t) => (hasTail(t) ? body(t) : t));
+            if (hasTail(m.mes)) { m.mes = body(m.mes); changed.push(i); }
+            continue;
+        }
+        const text = words.get(i);
+        if (text == null) continue;
+        const next = withTail(m.mes, text);
+        if (next !== m.mes) { setText(m, next); changed.push(i); }
+    }
+    if (!changed.length) return 0;
+    for (const i of changed) { try { c.updateMessageBlock?.(i, chat[i]); } catch (e) { /* drawn again with the chat */ } }
+    saveChat();
+    return changed.length;
+}
+host.afterRead = (o) => syncTails(o);
 // our saves wait while a reply is being written and for a moment after the application saved it (see host.saveChat)
-holdSaves(() => Q.generating || Date.now() - (Q.savedAt ?? 0) < 2500);
+holdSaves(() => writing() || Date.now() - (Q.savedAt ?? 0) < 2500);
 
 // ── reader queue: one call at a time, never while the main reply is being written ──
 export function kick(delay = AFTER_REPLY) { clearTimeout(Q.timer); Q.timer = setTimeout(tick, delay); Q.timer?.unref?.(); }
 async function tick() {
-    if (!cfg().on || !hasChat() || Q.generating || engine.busy || !engine.reg.keys().length) return;
+    if (!cfg().on || !hasChat() || writing() || engine.busy || !engine.reg.keys().length) return;
+    try { syncTails(); } catch (e) { console.warn('[meatball] record lines', e); }
     const now = Date.now();
     Q.calls = Q.calls.filter((t) => now - t < 60000);
     // spaced out, never more than a few a minute, and patient after the connection said no
@@ -197,7 +254,7 @@ async function carry() {
     } catch (e) { console.warn('[meatball] could not carry earlier settings', e); }
 }
 const H = {
-    chat: () => { engine.clear(); engine.onChat(); carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); }); kick(); },
+    chat: () => { engine.clear(); engine.onChat(); carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); }); if (!tailsWanted()) { try { syncTails({ all: true }); } catch (e) { /* next time */ } } kick(); },
     reply: () => {
         Q.savedAt = Date.now();
         // the application may say "generation ended" before or after the reply arrives (streaming: before), so the
@@ -215,10 +272,13 @@ const H = {
     edit: () => { engine.onChat(); kick(); },
     genStart: (type, opts, dry) => {
         if (quiet(type, opts, dry)) return;
-        Q.generating = true;
+        Q.generating = true; Q.genAt = Date.now();
+        kick(6000);   // if this generation never really starts, the queue looks again by itself
         Q.gen = Q.made = String(type || 'normal');
         const last = [...(ctx().chat ?? [])].reverse().find(isReply);
-        Q.cont = type === 'continue' && last ? { fp: fingerprint(last), len: String(last.mes ?? '').length } : null;
+        // the reply is about to be extended: its block comes off first (new text must join the story, not the block)
+        if (type === 'continue' && last && hasTail(last.mes)) { setText(last, body(last.mes)); try { ctx().updateMessageBlock?.(ctx().chat.indexOf(last), last); } catch (e) { /* redrawn anyway */ } }
+        Q.cont = type === 'continue' && last ? { fp: fingerprint(last), len: body(last.mes).length } : null;
     },
     genEnd: () => { Q.generating = false; Q.gen = ''; Q.savedAt = Date.now(); kick(); },
     // the person's message has just joined the chat (it is not there yet when the generation starts): lines that
@@ -346,6 +406,7 @@ export async function boot() {
     for (const a of BUILTIN) if (appCfg(a.id).on === true) { const def = await loadBuiltin(a.id).catch(() => null); if (def) plug(def); }
     for (const def of EXT.values()) if (isOn(def.id) && !engine.reg.has(def.id)) plug(def);   // switched back on after a master-off
     openQueue();
+    tailRegex(tailsWanted());
     settle();
     if (hasChat()) carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); });
 }

@@ -73,7 +73,13 @@ export default {
         const skip = env?.cfg?.skips === false || !due ? null : skipInMessage(env?.lastUser?.() ?? '');
         if (skip) {
             const now = [`Time skip: ${skip.text || 'as far as the user asks'}. This reply opens after that gap — its very first sentence is already there, with the new time (and the place, if it changed) made plain. The previous scene is over: do not finish it or answer its last line. What happened in between gets one passing line at most.`];
-            return { state: has ? [`Before the time skip (past; this reply does not start here — time of day, place, clothes and mood may all have changed): ${when}. ${facts}`.trim()] : [], now };
+            return { state: has && !env?.share ? [`Before the time skip (past; this reply does not start here — time of day, place, clothes and mood may all have changed): ${when}. ${facts}`.trim()] : [], now };
+        }
+        // with a memory extension on: its record lags behind (it is written when old messages are summarised), so one
+        // short line with the newest time, place and people still goes — nothing else (no weather, mood, recap)
+        if (env?.share) {
+            const fresh = [[S.date || counted, S.tod].filter(Boolean).join(' '), S.loc, S.with.length ? `present: ${S.with.join(', ')}` : ''].filter(Boolean).join(' | ');
+            return fresh ? { state: [`Newest scene, as of the last reply (wins over older memory notes where they differ): ${fresh}.`] } : null;
         }
         const recap = env?.cfg?.recap && (S.gists ?? []).length > 1 ? [`Story so far, oldest first: ${S.gists.slice(-4, -1).map((g) => g.v).join(' → ')}`] : [];
         return has ? { state: [`Now: ${when}${S.vague ? ' (exact count unknown)' : ''}. ${facts}`.trim(), ...recap] } : null;

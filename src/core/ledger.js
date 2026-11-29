@@ -1,11 +1,11 @@
 // The shared ledger: every app's state, rebuilt from the chat in order. Nothing is stored as a running total,
 // so swipes, deletions, edits and branches are always right — the state is whatever the chat on screen adds up to.
-import { fingerprint, isReply, isStory } from './text.js';
+import { fingerprint, isReply, isStory, isHidden, body } from './text.js';
 import { meToUser } from './parse.js';
 
 // chat: messages · records: { fingerprint: { L: [[key, value, quote?], ...] } } · fixes: { fingerprint: [[key, value], ...] } · reg: active apps
 // -> { appId: state }
-export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity }) {
+export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity, each = null }) {
     const S = {};
     for (const app of reg.list()) { try { S[app.id] = app.start ? app.start(envOf(app.id)) : {}; } catch (e) { S[app.id] = {}; } }
     const n = Math.min(chat.length, upto);
@@ -25,6 +25,7 @@ export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => (
             try { app.reduce(S[app.id], { k, v, q: q ?? '', i }, envOf(app.id)); } catch (e) { /* one bad line never breaks the ledger */ }
             for (const w of reg.watchers(k)) { try { w.reduce(S[w.id], { k, v, q: q ?? '', i, watched: true }, envOf(w.id)); } catch (e) { /* same */ } }
         }
+        if (each) { try { each(i, S); } catch (e) { /* a watcher never breaks the ledger */ } }   // the states as they stand after message i
     }
     // ✏️ what the person set by hand on the screen (kept in the app's own data, no model call): laid over the sum
     // (also when the reader gets the state before a reply, so it judges from the corrected values)
@@ -41,8 +42,8 @@ export function pending({ chat = [], records = {}, max = 2 }) {
         const fp = fingerprint(m);
         if (records[fp]) break;   // everything older than the newest read reply is left alone (read on request only)
         let user = '';
-        for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && !chat[j].is_system) { user = chat[j].mes ?? ''; break; } if (isReply(chat[j])) break; }
-        out.push({ i, fp, reply: m.mes, user });
+        for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && (!chat[j].is_system || isHidden(chat[j]))) { user = chat[j].mes ?? ''; break; } if (isStory(chat[j])) break; }
+        out.push({ i, fp, reply: body(m.mes), user });
     }
     return out;
 }
@@ -72,8 +73,8 @@ export function unread({ chat = [], records = {} }) {
         const fp = fingerprint(m);
         if (records[fp]) return;
         let user = '';
-        for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && !chat[j].is_system) { user = chat[j].mes ?? ''; break; } if (isReply(chat[j])) break; }
-        out.push({ i, fp, reply: m.mes, user });
+        for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && (!chat[j].is_system || isHidden(chat[j]))) { user = chat[j].mes ?? ''; break; } if (isStory(chat[j])) break; }
+        out.push({ i, fp, reply: body(m.mes), user });
     });
     return out;
 }

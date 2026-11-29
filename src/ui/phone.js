@@ -3,6 +3,7 @@
 import { ctx, cfg, saveCfg, store, saveChat, hasChat, profiles, names, toast, VERSION } from '../st/host.js';
 import { BUILTIN, PRESETS, COST, SHELVES, entryOf, homeOf } from '../apps/catalog.js';
 import { esc } from '../core/text.js';
+import { removeRecords, countRecords } from '../core/share.js';
 import * as kit from './kit.js';
 import { ACCENTS, fonts, fontOf, loadFonts, paint, isDark } from '../st/look.js';
 import { trCfg, CATS as TR_CATS, ENGINES as TR_ENGINES, LANGS as TR_LANGS } from '../core/tr.js';
@@ -460,6 +461,9 @@ function mountApp(body, id) {
             // a read-only summary for self-check and reports (no secrets: the reader's prompt is not included)
             status: () => ({ ...E.stats, lastPrompt: undefined, lastAnswer: undefined, promptChars: E.stats.lastPrompt?.length ?? 0, apps: E.reg.list().map((a) => a.id), keys: E.reg.keys().map((k) => k.id), paused: E.paused(), unread: E.unreadCount(), version: VERSION, gen: '',
                 // note lines another app held back or changed on the way out (shown in the self-check)
+                share: !!cfg().share,
+                // how much other extensions put into the prompt (characters) — a big number usually means a memory extension
+                otherNote: (() => { try { return Object.entries(ctx().extensionPrompts ?? {}).filter(([k]) => !/^meatball/i.test(k)).reduce((n, [, v]) => n + String(v?.value ?? '').length, 0); } catch (e) { return 0; } })(),
                 // how long the note to the main model is now, and which apps make it long: [[app, chars], …] biggest first
                 ...(() => { try { const n = E.note(); return { noteChars: (n.state + n.now).length, noteBy: Object.entries(n.by ?? {}).map(([a, x]) => [a, [...x.state, ...x.now].join('').length]).sort((p, q) => q[1] - p[1]) }; } catch (e) { return { noteChars: 0, noteBy: [] }; } })(),
                 screened: (() => { try { return (E.note().screened ?? []).map((x) => ({ app: x.app, by: x.by, held: !x.to, line: x.to ?? '' })); } catch (e) { return []; } })() }),
@@ -612,6 +616,13 @@ function drawSet(body) {
     const sw = (attr, on, label, sub = '', dis = false) => `<label class="mb4-sw"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" ${attr} ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><i></i></label>`;
     body.innerHTML = `
         ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
+        ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '요약 확장을 쓸 때만 켜 주세요')}
+            ${kit.hint('켜면 요약 확장이 이미 해 주는 말(인물 · 관계 · 지난 흐름)은 미트볼이 AI에게 다시 보내지 않아요. 그리고 미트볼이 적은 날짜 · 새 인물 · 약속을 요약 확장이 읽을 수 있게 넘겨줘요. 화면은 그대로예요.')}
+            ${c.share && hasChat() ? (() => {
+                // record messages left by an earlier way of handing records over: only the button that takes them out remains
+                const have = countRecords(ctx().chat ?? []);
+                return have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 옛 Record 메시지 ${have}개 지우기</button>` : '';
+            })() : ''}`)}
         ${kit.card('채팅 화면', `${sw('data-c="hud"', c.hud !== false, '입력창 위 상태 줄')}${sw('data-c="chips"', c.chips !== false, '답 밑 변화 딱지')}${sw('data-side', c.side === 'left', '폰을 왼쪽에 두기')}${sw('data-c="dock"', c.dock !== false, '채팅 옆에 붙이기', '넓은 화면에서 채팅을 가리지 않게 옆으로 비켜 줘요')}<label class="mb4-label">폰 너비 (옆에 붙일 때)</label><div class="mb4-seg">${[['s', '좁게'], ['m', '보통'], ['l', '넓게']].map(([v, n]) => `<button class="${(c.phoneW ?? 'm') === v ? 'on' : ''}" data-phonew="${v}">${n}</button>`).join('')}</div>`)}
         ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
             ${kit.hint(`빠르고 싼 모델의 연결 프로필을 고르면 좋아요. ${keys.length ? `지금은 답마다 1번 읽어요 (읽는 항목 ${keys.length}개).` : '지금 켠 앱은 답을 읽을 필요가 없어서 AI를 부르지 않아요.'}`)}
@@ -644,12 +655,30 @@ function drawSet(body) {
             ${kit.hint(`대화 글은 건드리지 않아요. 미트볼 ${VERSION}`)}`)}`;
     // switched back on: replies written while paused are read the usual way (one at a time, newest first)
     const refresh = () => { E.touch(); E.refresh(); R.redrawFrame(); R.kick?.(); draw(true); };
-    body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', () => { c[el.dataset.c] = el.checked; saveCfg(); if (el.dataset.c === 'dock') { if (el.checked) dock(); else undock(); } refresh(); }));
+    body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', async () => {
+        c[el.dataset.c] = el.checked; saveCfg(); if (el.dataset.c === 'dock') { if (el.checked) dock(); else undock(); }
+        // the hidden line on the end of replies (for the memory extension) follows this switch: put on from the records, or taken off
+        if (el.dataset.c === 'share') {
+            const rule = R.tailRegex(R.tailsWanted()), n = hasChat() ? R.syncTails({ all: true }) : 0;
+            toast(el.checked ? `같이 쓰기를 켰어요${n ? ` · 지난 답 ${n}개의 기록도 넘겼어요` : ''}.` : '같이 쓰기를 껐어요.');
+            if ((rule || n) && hasChat()) { try { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); } catch (e) { /* shown the next time the chat is drawn */ } }
+        }
+        refresh();
+    }));
     body.querySelector('[data-s]').addEventListener('change', (e) => { store(true).off = e.target.checked; saveChat(); refresh(); });
     body.querySelector('[data-side]').addEventListener('change', (e) => { c.side = e.target.checked ? 'left' : 'right'; saveCfg(); root.classList.toggle('mb4-left', c.side === 'left'); dock(); });
     body.querySelectorAll('[data-taproom]').forEach((b) => b.addEventListener('click', () => { c.tapRoom = b.dataset.taproom; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-phonew]').forEach((b) => b.addEventListener('click', () => { c.phoneW = b.dataset.phonew; saveCfg(); dock(); draw(true); }));
     body.querySelector('[data-profile]').addEventListener('change', (e) => { c.profile = e.target.value; saveCfg(); });
+    // the chat was changed underneath the chat application: save it, then let it draw the chat again
+    const redrawChat = async () => { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); };
+    body.querySelector('[data-sharerecoff]')?.addEventListener('click', async (ev) => {
+        ev.currentTarget.disabled = true;
+        const n = removeRecords(ctx().chat);
+        if (n) await redrawChat();
+        toast(`Record 메시지 ${n}개를 지웠어요.`);
+        draw(true);
+    });
     body.querySelectorAll('[data-every]').forEach((b) => b.addEventListener('click', () => { c.every = +b.dataset.every; saveCfg(); R.kick?.(); draw(true); }));
     wireTrCard(body);
     wireDoctor(body);
