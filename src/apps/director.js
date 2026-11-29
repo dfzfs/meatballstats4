@@ -242,5 +242,6 @@ export default {
             rdel: (id) => { cfg.rules = cfg.rules.filter((r) => r.id !== id); save(); },
             radd: () => { const t = val(el, '[data-f="rule"]'); if (!t) return; cfg.rules.push({ id: `r${Date.now().toString(36).slice(-5)}`, text: clip(t, 300), mode: 'auto' }); save(); },
         });
+        optWire(el, cfg, save);   // ✏️ 더하기 문체: 저장 · 숨기기 · ＋ 더하기
     },
 };
