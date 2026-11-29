@@ -147,6 +147,8 @@ export function syncTails({ all = false } = {}) {
     if (want && engine.paused()) return 0;
     if (!want && !chat.some((m) => hasTail(m?.mes) || m?.swipes?.some?.(hasTail))) return 0;
     const changed = [];
+    let words = null;
+    try { words = want ? engine.tails() : null; } catch (e) { words = new Map(); }
     for (let i = all || !want ? 0 : Math.max(0, chat.length - RECENT); i < chat.length; i++) {
         const m = chat[i];
         if (!m || m.is_user) continue;
@@ -156,8 +158,7 @@ export function syncTails({ all = false } = {}) {
             if (hasTail(m.mes)) { m.mes = body(m.mes); changed.push(i); }
             continue;
         }
-        let text = null;
-        try { text = engine.tailFor(i); } catch (e) { text = null; }
+        const text = words.get(i);
         if (text == null) continue;
         const next = withTail(m.mes, text);
         if (next !== m.mes) { setText(m, next); changed.push(i); }

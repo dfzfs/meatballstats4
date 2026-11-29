@@ -126,20 +126,27 @@ export class Engine {
     }
     // 「답 끝에 기록 한 줄」: the words for reply i, from what was recorded for it and the story clock at that point.
     // '' = nothing worth a line · null = not read yet (leave the reply as it is)
-    tailFor(i) {
-        const chat = this.host.chat(), m = chat[i], st = this.host.store(false);
-        if (!isReply(m)) return null;
-        const fp = fingerprint(m), rec = st?.ev?.[fp];
-        if (!rec) return null;
-        const e = { L: rec.L ?? [], fixed: st?.fix?.[fp] ?? [] };
-        if (!tailWorth(e)) return '';
-        let now = null, before = null;
-        if (this.reg.has('scene')) {
-            const at = (upto) => { try { return fold({ chat, records: st.ev ?? {}, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, upto }).scene ?? null; } catch (x) { return null; } };
-            this.folding = true;
-            try { now = at(i + 1); before = at(i); } finally { this.folding = false; }
-        }
-        return tailText(e, { now, before, start: st?.apps?.calendar?.start ?? '' });
+    tailFor(i) { const t = this.tails().get(i); return t === undefined ? null : t; }
+    // The same for every reply at once, in ONE walk through the chat: Map(index -> words). Unread replies are left out.
+    tails() {
+        const chat = this.host.chat(), st = this.host.store(false), out = new Map();
+        if (!st?.ev) return out;
+        const scene = this.reg.has('scene'), snap = (S) => (S ? { day: S.day, date: S.date, tod: S.tod, loc: S.loc, cal: S.cal, hrs: S.hrs, vague: S.vague, fz: S.fz } : null);
+        let before = null;
+        const one = (i, now) => {
+            const m = chat[i];
+            if (!isReply(m)) return;
+            const fp = fingerprint(m), rec = st.ev[fp];
+            if (!rec) return;
+            const e = { L: rec.L ?? [], fixed: st.fix?.[fp] ?? [] };
+            out.set(i, tailWorth(e) ? tailText(e, { now, before, start: st.apps?.calendar?.start ?? '' }) : '');
+        };
+        this.folding = true;
+        try {
+            if (scene) { before = snap(this.reg.get('scene').start?.(this.envOf('scene'))); fold({ chat, records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, each: (i, S) => { const now = snap(S.scene); one(i, now); before = now; } }); }
+            else chat.forEach((m, i) => one(i, null));
+        } catch (x) { /* nothing to hang this time */ } finally { this.folding = false; }
+        return out;
     }
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {

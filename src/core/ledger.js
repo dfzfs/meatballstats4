@@ -5,7 +5,7 @@ import { meToUser } from './parse.js';
 
 // chat: messages · records: { fingerprint: { L: [[key, value, quote?], ...] } } · fixes: { fingerprint: [[key, value], ...] } · reg: active apps
 // -> { appId: state }
-export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity }) {
+export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity, each = null }) {
     const S = {};
     for (const app of reg.list()) { try { S[app.id] = app.start ? app.start(envOf(app.id)) : {}; } catch (e) { S[app.id] = {}; } }
     const n = Math.min(chat.length, upto);
@@ -25,6 +25,7 @@ export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => (
             try { app.reduce(S[app.id], { k, v, q: q ?? '', i }, envOf(app.id)); } catch (e) { /* one bad line never breaks the ledger */ }
             for (const w of reg.watchers(k)) { try { w.reduce(S[w.id], { k, v, q: q ?? '', i, watched: true }, envOf(w.id)); } catch (e) { /* same */ } }
         }
+        if (each) { try { each(i, S); } catch (e) { /* a watcher never breaks the ledger */ } }   // the states as they stand after message i
     }
     // ✏️ what the person set by hand on the screen (kept in the app's own data, no model call): laid over the sum
     // (also when the reader gets the state before a reply, so it judges from the corrected values)
