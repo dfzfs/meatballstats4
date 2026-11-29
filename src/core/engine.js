@@ -302,7 +302,7 @@ export class Engine {
         } finally { this.busy = false; }
         if (calls) this.host.saveChat();
         this.touch(); this.refresh(); this.host.changed();
-        if (calls) { try { this.host.afterRead?.({ all: true }); } catch (e) { /* optional */ } }
+        if (calls) { try { this.host.afterRead?.({ old: !only }); } catch (e) { /* optional */ } }   // replies read in bulk are old ones: no line is hung on them
         return { done, total: all.length, calls };
     }
     // Records brought in from somewhere else (an earlier generation's data): never overwrite what is already here.

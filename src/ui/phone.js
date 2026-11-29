@@ -702,11 +702,12 @@ function drawSet(body) {
     body.innerHTML = `
         ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
         ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '요약 확장을 쓸 때만 켜 주세요')}
-            ${kit.hint('켜면 요약 확장이 이미 해 주는 말(인물 · 관계 · 지난 흐름)은 미트볼이 AI에게 다시 보내지 않아요. 그리고 미트볼이 적은 날짜 · 새 인물 · 약속을 요약 확장이 읽을 수 있게 넘겨줘요. 화면은 그대로예요.')}
-            ${c.share && hasChat() ? (() => {
-                // record messages left by an earlier way of handing records over: only the button that takes them out remains
-                const have = countRecords(ctx().chat ?? []);
-                return have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 옛 Record 메시지 ${have}개 지우기</button>` : '';
+            ${kit.hint('켜면 요약 확장이 이미 해 주는 말(인물 · 관계 · 지난 흐름)은 미트볼이 AI에게 다시 보내지 않아요. 그리고 새로 오는 답마다 미트볼이 적은 날짜 · 새 인물 · 약속을 요약 확장이 읽을 수 있게 넘겨줘요. 지난 답은 건드리지 않아요.')}
+            ${hasChat() ? (() => {
+                const todo = c.share ? R.tailTodo() : 0, left = !c.share ? R.tailCount() : 0, have = c.share ? countRecords(ctx().chat ?? []) : 0;
+                return `${todo ? `<button class="mb4-btn ghost wide" data-tailall>📎 지난 답 ${todo}개에도 넘기기</button>${kit.hint('요약 확장을 이 채팅에서 처음 돌리기 전에만 눌러 주세요. 순서: ① 미트볼이 지난 답을 다 읽게 하기 ② 이 단추 ③ 요약 돌리기. 이미 요약한 채팅에서는 누르지 마세요.')}` : ''}
+                    ${left ? `<button class="mb4-btn ghost wide" data-tailclear>🧹 이 채팅에 남은 줄 ${left}개 지우기</button>` : ''}
+                    ${have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 옛 Record 메시지 ${have}개 지우기</button>` : ''}`;
             })() : ''}`)}
         ${kit.card('채팅 화면', `${sw('data-c="hud"', c.hud !== false, '입력창 위 상태 줄')}${sw('data-c="chips"', c.chips !== false, '답 밑 변화 딱지')}${sw('data-side', c.side === 'left', '폰을 왼쪽에 두기')}${sw('data-c="dock"', c.dock !== false, '채팅 옆에 붙이기', '넓은 화면에서 채팅을 가리지 않게 옆으로 비켜 줘요')}<label class="mb4-label">폰 너비 (옆에 붙일 때)</label><div class="mb4-seg">${[['s', '좁게'], ['m', '보통'], ['l', '넓게']].map(([v, n]) => `<button class="${(c.phoneW ?? 'm') === v ? 'on' : ''}" data-phonew="${v}">${n}</button>`).join('')}</div>`)}
         ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
@@ -742,12 +743,13 @@ function drawSet(body) {
     const refresh = () => { E.touch(); E.refresh(); R.redrawFrame(); R.kick?.(); draw(true); };
     body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', async () => {
         c[el.dataset.c] = el.checked; saveCfg(); if (el.dataset.c === 'dock') { if (el.checked) dock(); else undock(); }
-        // the hidden line on the end of replies (for the memory extension) follows this switch: put on from the records, or taken off
-        if (el.dataset.c === 'share') {
-            const rule = R.tailRegex(R.tailsWanted()), n = hasChat() ? R.syncTails({ all: true }) : 0;
-            toast(el.checked ? `같이 쓰기를 켰어요${n ? ` · 지난 답 ${n}개의 기록도 넘겼어요` : ''}.` : '같이 쓰기를 껐어요.');
-            if ((rule || n) && hasChat()) { try { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); } catch (e) { /* shown the next time the chat is drawn */ } }
-        }
+        // the switch was turned on: from the next reply on, a line is hung on its end. What was read before is left alone.
+        if (el.dataset.c === 'share' && el.checked) {
+            const rule = R.tailRegex(true);
+            if (hasChat()) R.syncTails({ mode: 'old' });
+            toast('같이 쓰기를 켰어요. 다음 답부터 기록을 넘겨요.');
+            if (rule && hasChat()) { try { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); } catch (e) { /* shown the next time the chat is drawn */ } }
+        } else if (el.dataset.c === 'share') toast('같이 쓰기를 껐어요. 이미 넘긴 줄은 그대로 둬요.');
         refresh();
     }));
     body.querySelector('[data-s]').addEventListener('change', (e) => { store(true).off = e.target.checked; saveChat(); refresh(); });
@@ -757,6 +759,8 @@ function drawSet(body) {
     body.querySelector('[data-profile]').addEventListener('change', (e) => { c.profile = e.target.value; saveCfg(); });
     // the chat was changed underneath the chat application: save it, then let it draw the chat again
     const redrawChat = async () => { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); };
+    body.querySelector('[data-tailall]')?.addEventListener('click', (ev) => { ev.currentTarget.disabled = true; const n = R.syncTails({ mode: 'all' }); toast(n ? `지난 답 ${n}개에 기록을 넘겼어요. 이제 요약을 돌려 주세요.` : '넘길 게 없어요.'); draw(true); });
+    body.querySelector('[data-tailclear]')?.addEventListener('click', (ev) => { ev.currentTarget.disabled = true; const n = R.clearTails(); toast(`${n}개 답에서 줄을 지웠어요.`); draw(true); });
     body.querySelector('[data-sharerecoff]')?.addEventListener('click', async (ev) => {
         ev.currentTarget.disabled = true;
         const n = removeRecords(ctx().chat);
