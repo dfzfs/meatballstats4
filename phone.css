@@ -459,3 +459,19 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-ent-parts i.mb4-hand::before { bottom: -2px; background: #ffcc00; }
 .mb4-ent.mb4-hid, .mb4-ent-parts i.mb4-hid { filter: grayscale(1); opacity: .45; }
 .mb4-notepre { margin: 2px 12px 8px; max-height: 40vh; overflow: auto; white-space: pre-wrap; font-size: 12px; }
+
+/* home grid: small icons, apps and folders (the dots are the same three as above) */
+.mb4-sharekey { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mb4-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 6px; margin: 4px 0 16px; padding: 14px 6px; border-radius: 18px; background: var(--card); }
+.mb4-phone .mb4-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; min-width: 0; padding: 0; border: 0; background: transparent !important; color: var(--fg) !important; cursor: pointer; font-family: inherit !important; height: auto !important; }
+.mb4-cell > .mb4-app-ico { position: relative; overflow: visible; width: 52px; height: 52px; border-radius: 15px; font-size: 25px; }
+.mb4-cell:active > .mb4-app-ico { transform: scale(.94); }
+.mb4-cell-n { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.2; }
+.mb4-cell.mb4-send > .mb4-app-ico::after, .mb4-cell.mb4-hand > .mb4-app-ico::before { content: ''; position: absolute; right: -3px; width: 12px; height: 12px; border-radius: 50%; box-shadow: 0 0 0 2px var(--card, #fff); z-index: 1; }
+.mb4-cell.mb4-send > .mb4-app-ico::after { top: -3px; background: #ff3b30; }
+.mb4-cell.mb4-hand > .mb4-app-ico::before { bottom: -3px; background: #ffcc00; }
+.mb4-cell.mb4-hid { filter: grayscale(1); opacity: .45; }
+.mb4-app-ico.mb4-folder { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; place-items: center; padding: 6px; gap: 1px; background: var(--fill2); }
+.mb4-folder > i { font-style: normal; font-size: 14px; line-height: 1; }
+.mb4-menu-ask { display: flex; gap: 8px; padding: 6px 14px 12px; }
+.mb4-menu-ask .mb4-input { flex: 1; min-width: 0; }

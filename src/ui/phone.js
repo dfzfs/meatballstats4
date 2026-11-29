@@ -2,6 +2,7 @@
 // each app draws into. Imported, with its stylesheet, the first time the person opens it.
 import { ctx, cfg, saveCfg, store, saveChat, hasChat, profiles, names, toast, VERSION } from '../st/host.js';
 import { BUILTIN, PRESETS, COST, SHELVES, SHARED, entryOf, homeOf } from '../apps/catalog.js';
+import * as HG from '../core/home.js';
 import { esc } from '../core/text.js';
 import { removeRecords, countRecords } from '../core/share.js';
 import * as kit from './kit.js';
@@ -205,14 +206,15 @@ function build() {
     });
 }
 // An app that lives inside a shelf entry is always shown on that entry's page (alone, or as one of its inner tabs).
-const route = (v) => { if (!String(v).startsWith('app:')) return v; const id = v.slice(4), h = homeOf(id); return h ? `page:${h.entry.id}${h.entry.apps.length > 1 ? `:${id}` : ''}` : v; };
+// Every app opens by itself. Older addresses ('page:<entry>' or 'page:<entry>:<app>') lead to that app.
+const route = (v) => { const t = String(v); if (!t.startsWith('page:')) return t; const [, eid, tab] = t.split(':'), e = entryOf(eid), id = tab && tab !== 'all' ? tab : e?.apps.find((x) => R.isOn(x)) ?? e?.apps[0]; return id ? `app:${id}` : 'home'; };
 function go(v) { const to = route(v), same = to === view; view = to; draw(same); if (!same) $('.mb4-body').scrollTop = 0; }
 // ‹ : the app's own step back first (a chat room back to the list), then the page's main app, then home
 let backHook = null;
 function back() {
     if (backHook) { try { if (backHook() === true) return; } catch (e) { /* fall through */ } }
     if (view === 'tr' || view === 'look') { go('set'); return; }
-    if (view.startsWith('page:')) { const [, eid, tab] = view.split(':'), e = entryOf(eid); if (e && !e.front && e.apps.length > 1 && tab && tab !== e.apps[0]) { go(`page:${eid}`); return; } }
+    if (view.startsWith('app:') && cameFrom.startsWith('folder:')) { const to = cameFrom; cameFrom = 'home'; go(to); return; }
     go('home');
 }
 // ⋯ : what the open app hides (its own extra buttons), then the other parts of the same page
@@ -220,9 +222,9 @@ let menuItems = [], pageParts = [];
 let pendingDraw = false;
 export const menuOpen = () => !!root?.querySelector('.mb4-menu.on');
 function closeMenu() { $('.mb4-menu').classList.remove('on'); if (pendingDraw) { pendingDraw = false; clearTimeout(timer); timer = setTimeout(() => draw(true), 0); } }
-function openMenu() {
+function openMenu(list = null) {
     const it = (x, i) => (x.sec != null ? `<div class="mb4-menu-sec">${esc(x.sec)}</div>` : `<button class="mb4-menu-it${x.cur ? ' cur' : ''}" data-mi="${i}" ${x.disabled ? 'disabled' : ''}><i>${x.icon ?? ''}</i><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.off ? '<b class="mb4-dotoff">꺼짐</b>' : x.cur ? '<b class="mb4-dotoff">✓</b>' : ''}</button>`);
-    const all = [...menuItems, ...(pageParts.length ? [{ sec: '같은 곳의 다른 기능' }, ...pageParts] : [])];
+    const all = Array.isArray(list) ? list : [...menuItems, ...(pageParts.length ? [{ sec: '같은 곳의 다른 기능' }, ...pageParts] : [])];
     const box = $('.mb4-menu-box');
     box.innerHTML = all.map(it).join('');
     box.querySelectorAll('[data-mi]').forEach((b) => b.addEventListener('click', () => { const x = all[+b.dataset.mi]; closeMenu(); try { x.act?.(); } catch (e) { console.warn('[meatball] menu', e); } }));
@@ -236,7 +238,7 @@ function draw(keepScroll = false) {
     const isApp = view.startsWith('app:'), isPage = view.startsWith('page:');
     const ent = isPage ? entryInfo(entryOf(view.split(':')[1])) : null;
     backHook = null; menuItems = []; pageParts = []; pageTitle = ''; pendingDraw = false; closeMenu();
-    const [title, fn] = isPage ? [`${ent?.icon ?? ''} ${ent?.name ?? ''}`, drawPage] : isApp ? [`${meta(view.slice(4))?.icon ?? ''} ${meta(view.slice(4))?.name ?? ''}`, drawApp] : VIEWS[view] ?? VIEWS.home;
+    const [title, fn] = view.startsWith('folder:') ? ['📁', drawFolder] : isPage ? [`${ent?.icon ?? ''} ${ent?.name ?? ''}`, drawPage] : isApp ? [`${meta(view.slice(4))?.icon ?? ''} ${meta(view.slice(4))?.name ?? ''}`, drawApp] : VIEWS[view] ?? VIEWS.home;
     const home = view === 'home' || view === 'ask';
     root.classList.toggle('mb4-at-home', home);
     $('.mb4-title').textContent = home ? clock() : title;
@@ -305,8 +307,8 @@ function liveLine(e, S) {
     return out.slice(0, 4).join(' · ');
 }
 const TIPS = [
-    '줄 오른쪽 스위치로 바로 켜고 꺼요. 끈 앱은 AI에 아무것도 보내지 않아요.',
-    '👥 인물의 「한눈에」는 사람마다 한 장이에요. 줄을 누르면 그 탭으로 가요.',
+    '홈의 「정리」를 누르면 아이콘을 옮기고 폴더를 만들 수 있어요.',
+    '앱 화면 오른쪽 위 ⋯ 에 고치기 · AI에게 가리기 · 지우기가 있어요.',
     '⚙️ 설정의 「읽는 간격」을 3답마다로 두면 AI 부르는 횟수가 3분의 1로 줄어요.',
     '🧭 장면에서 「요약을 AI에게도 알려 주기」를 켜면 긴 이야기에서 앞일을 덜 잊어요.',
     '틀리게 읽은 답은 📒 기록에서 그 답만 다시 읽혀요.',
@@ -324,48 +326,93 @@ function loveNote() {
     const T = R.engine.envOf('touch').store, n = T?.note;
     return `${n?.text ? `<div class="mb4-sticky"><span>📝 ${esc(n.text)}</span><button class="mb4-x" data-unnote aria-label="떼기">✕</button></div>` : ''}`;
 }
-let shelfId = '';
-function drawHome(body) {
-    const E = R.engine, chat = hasChat(), S = chat ? E.states() : {};
-    shelfId = SHELVES.some((x) => x.id === shelfId) ? shelfId : (SHELVES.some((x) => x.id === cfg().shelf) ? cfg().shelf : 'state');
-    const shelf = SHELVES.find((x) => x.id === shelfId);
-    const nOn = (sh) => sh.entries.reduce((n, e) => n + e.apps.filter((id) => R.isOn(id)).length, 0);
+// ── home: a grid of small icons — apps and folders — arranged by the person, like a phone's own home screen (src/core/home.js) ──
+let arranging = false, cameFrom = 'home';
+const knownApps = () => [...BUILTIN.map((a) => a.id), ...R.externals().map((a) => a.id)];
+const layout = () => HG.tidy(cfg().home, knownApps(), HG.defaultLayout(SHELVES));
+const saveLayout = (L) => { cfg().home = L; saveCfg(); draw(true); };
+// 🔴 a line goes to the main model now · 🟡 records are handed to the memory extension · grey = hidden from the AI
+function marks() {
     const share = !!cfg().share;
-    // 🔴 the apps that have a line in the note going to the main model right now (nothing while paused or without a chat)
     let sending = new Set();
-    try { if (chat && !E.paused()) sending = new Set(Object.keys(E.note().by ?? {})); } catch (e) { /* the dots are optional */ }
-    const entry = (e) => {
-        const info = entryInfo(e), on = e.apps.filter((id) => R.isOn(id)), single = e.apps.length === 1;
-        const line = chat && on.length ? liveLine(e, S) : '';
-        const sub = line ? `<small class="mb4-ent-live">${esc(line)}</small>` : `<small>${esc(info.desc ?? '')}</small>`;
-        // dots only, nothing beside the name: 🔴 a line goes to the main model now · 🟡 records are handed to the memory extension · grey = hidden from the AI
-        const dots = (id) => `${sending.has(id) ? ' mb4-send' : ''}${share && SHARED.includes(id) ? ' mb4-hand' : ''}${appSet(id).mute ? ' mb4-hid' : ''}`;
-        const say = (id) => [meta(id)?.name ?? id, sending.has(id) ? '지금 AI에게 보내요' : '', share && SHARED.includes(id) ? '요약 확장에도 넘겨요' : '', appSet(id).mute ? 'AI에게 가려 둠' : ''].filter(Boolean).join(' · ');
-        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on${dots(id)}" title="${esc(say(id))}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
-        const whole = `${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}${share && on.some((id) => SHARED.includes(id)) ? ' mb4-hand' : ''}${on.length && on.every((id) => appSet(id).mute) ? ' mb4-hid' : ''}`;
-        return `<div class="mb4-ent on${whole}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
-    };
-    const ext = R.externals().filter((a) => !homeOf(a.id) && R.isOn(a.id));
-    const got = shelf.entries.filter((e) => e.apps.some((id) => R.isOn(id)));
-    const notGot = BUILTIN.filter((a) => !R.isOn(a.id)).length + R.externals().filter((a) => !R.isOn(a.id)).length;
-    const door = `<div class="mb4-ent mb4-ent-market" data-go="market"><span class="mb4-app-ico" style="background:#ff9f0a">🛍</span><div class="mb4-ent-t"><b>마켓</b><small>앱 받기 · 지우기${notGot ? ` · 안 받은 앱 ${notGot}개` : ''}</small></div><span class="mb4-chev">›</span></div>`;
+    try { if (hasChat() && !R.engine.paused()) sending = new Set(Object.keys(R.engine.note().by ?? {})); } catch (e) { /* the dots are optional */ }
+    const of = (ids) => `${ids.some((id) => sending.has(id)) ? ' mb4-send' : ''}${share && ids.some((id) => SHARED.includes(id)) ? ' mb4-hand' : ''}${ids.length && ids.every((id) => appSet(id).mute) ? ' mb4-hid' : ''}`;
+    const say = (id) => [meta(id)?.name ?? id, sending.has(id) ? '지금 AI에게 보내요' : '', share && SHARED.includes(id) ? '요약 확장에도 넘겨요' : '', appSet(id).mute ? 'AI에게 가려 둠' : ''].filter(Boolean).join(' · ');
+    return { share, of, say };
+}
+const appCell = (id, M) => `<button class="mb4-cell${M.of([id])}" data-cell="a:${esc(id)}" title="${esc(M.say(id))}">${icon(meta(id))}<span class="mb4-cell-n">${esc(meta(id)?.name ?? id)}</span></button>`;
+function folderCell(fid, f, M) {
+    const on = f.apps.filter((id) => R.isOn(id));
+    if (!on.length) return '';
+    return `<button class="mb4-cell mb4-cell-f${M.of(on)}" data-cell="f:${esc(fid)}" title="${esc(on.map((id) => meta(id)?.name ?? id).join(' · '))}"><span class="mb4-app-ico mb4-folder">${on.slice(0, 4).map((id) => `<i>${meta(id)?.icon ?? '📦'}</i>`).join('')}</span><span class="mb4-cell-n">${esc(f.name)}</span></button>`;
+}
+const legend = (M) => `<p class="mb4-sharekey"><span><span class="mb4-dot"></span> AI에게 가요${M.share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</span><button class="mb4-link" data-arrange>${arranging ? '✔ 정리 끝' : '정리'}</button></p>${arranging ? '<div class="mb4-banner">아이콘을 누르면 옮기거나 폴더에 넣을 수 있어요.</div>' : ''}`;
+function wireGrid(body) {
+    body.querySelector('[data-arrange]')?.addEventListener('click', (e) => { e.stopPropagation(); arranging = !arranging; draw(true); });
+    body.querySelectorAll('[data-cell]').forEach((b) => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = b.dataset.cell;
+        if (arranging) { cellMenu(key); return; }
+        cameFrom = view;
+        go(HG.isFolder(key) ? `folder:${HG.idOf(key)}` : `app:${HG.idOf(key)}`);
+    }));
+}
+function drawHome(body) {
+    const E = R.engine, chat = hasChat(), L = layout(), M = marks();
+    const cells = L.order.map((key) => (HG.isFolder(key) ? folderCell(HG.idOf(key), L.folders[HG.idOf(key)], M) : R.isOn(HG.idOf(key)) ? appCell(HG.idOf(key), M) : '')).join('');
     const keys = E.reg.keys().length, every = Math.max(1, Number(cfg().every) || 1);
     body.innerHTML = `${hero()}
         ${E.paused() ? '<div class="mb4-banner">⏸ 멈춤 중이에요. AI에 아무것도 보내지 않아요.</div>' : ''}
         ${chat ? catchUp() : ''}
         ${chat ? loveNote() : ''}
-        <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === shelfId ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(sh)}</small></button>`).join('')}</div>
-        <p class="mb4-lead">${esc(shelf.hint)} · 받은 앱만 보여요.</p>
-        <p class="mb4-sharekey"><span class="mb4-dot"></span> AI에게 가요${share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</p>
-        ${got.length ? `<div class="mb4-ents">${got.map(entry).join('')}</div>` : kit.empty(shelf.icon, '이 칸에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}
-        <div class="mb4-ents">${door}</div>
-        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}${sending.has(a.id) ? ' mb4-send' : ''}${appSet(a.id).mute ? ' mb4-hid' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b><small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
+        ${legend(M)}
+        <div class="mb4-grid">${cells}<button class="mb4-cell mb4-cell-market" data-go="market"><span class="mb4-app-ico" style="--c:#ff9f0a">🛍</span><span class="mb4-cell-n">마켓</span></button></div>
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
-    body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-stop]').forEach((el) => el.addEventListener('click', (e) => e.stopPropagation()));
     body.querySelector('[data-unnote]')?.addEventListener('click', (e) => { e.stopPropagation(); const T = R.engine.envOf('touch').store; T.note = null; saveChat(); draw(true); });
-    wireSwitches(body);
+    wireGrid(body);
+}
+// 📁 one folder, opened: its apps as the same small icons
+function drawFolder(body) {
+    const fid = view.slice(7), L = layout(), f = L.folders[fid], M = marks();
+    if (!f) { go('home'); return; }
+    pageTitle = `📁 ${f.name}`;
+    const on = f.apps.filter((id) => R.isOn(id));
+    body.innerHTML = `${legend(M)}${on.length ? `<div class="mb4-grid">${on.map((id) => appCell(id, M)).join('')}</div>` : kit.empty('📁', '이 폴더에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}`;
+    menuItems = [{ sec: `📁 ${f.name}` },
+        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', f.name, (t) => { const X = layout(); if (HG.rename(X, fid, t)) saveLayout(X); }) },
+        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = layout(); if (HG.dissolve(X, fid)) { cfg().home = X; saveCfg(); go('home'); } } }];
+    wireGrid(body);
+}
+// 정리: what can be done with one icon (no dragging — a menu)
+function cellMenu(key) {
+    const L = layout(), id = HG.idOf(key), folder = HG.isFolder(key);
+    const shown = (k) => (String(k).startsWith('f:') ? L.folders[HG.idOf(k)]?.apps.some((x) => R.isOn(x)) : R.isOn(String(k).startsWith('a:') ? HG.idOf(k) : k));
+    const step = (dir) => () => { const X = layout(); if (HG.move(X, key, dir, shown)) saveLayout(X); };
+    const inF = folder ? '' : HG.folderOf(L, id);
+    const name = folder ? `📁 ${L.folders[id]?.name ?? ''}` : `${meta(id)?.icon ?? ''} ${meta(id)?.name ?? id}`;
+    const items = [{ sec: name }, { icon: '◀', label: '앞으로 한 칸', act: step(-1) }, { icon: '▶', label: '뒤로 한 칸', act: step(1) }];
+    if (folder) items.push(
+        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', L.folders[id]?.name ?? '', (t) => { const X = layout(); if (HG.rename(X, id, t)) saveLayout(X); }) },
+        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = layout(); if (HG.dissolve(X, id)) saveLayout(X); } });
+    else {
+        if (inF) items.push({ icon: '📤', label: '폴더에서 꺼내기', act: () => { const X = layout(); if (HG.takeOut(X, id)) saveLayout(X); } });
+        items.push({ sec: '폴더에 넣기' },
+            ...Object.entries(L.folders).filter(([fid]) => fid !== inF).map(([fid, f]) => ({ icon: '📁', label: f.name, act: () => { const X = layout(); if (HG.putIn(X, id, fid)) saveLayout(X); } })),
+            { icon: '➕', label: '새 폴더 만들기', act: () => askName('새 폴더 이름', '새 폴더', (t) => { const X = layout(); HG.newFolder(X, id, t); saveLayout(X); }) });
+    }
+    openMenu(items);
+}
+// a name, typed in the menu box
+function askName(title, value, done) {
+    const box = $('.mb4-menu-box');
+    box.innerHTML = `<div class="mb4-menu-sec">${esc(title)}</div><div class="mb4-menu-ask"><input class="mb4-input" maxlength="20" value="${esc(value)}"><button class="mb4-btn sm" data-ok>확인</button></div>`;
+    const input = box.querySelector('input'), ok = () => { const t = input.value.trim(); closeMenu(); if (t) done(t); };
+    box.querySelector('[data-ok]').addEventListener('click', ok);
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    $('.mb4-menu').classList.add('on');
+    setTimeout(() => { input.focus(); input.select(); }, 30);
 }
 // Every [data-app] checkbox switches that app on or off.
 function wireSwitches(box) {
@@ -434,7 +481,7 @@ function drawMarket(body) {
 }
 
 // ── one app ──
-function drawApp(body) { const id = view.slice(4); if (!R.engine.reg.get(id)) { go('home'); return; } mountApp(body, id); menuItems = [...menuItems, ...appMenu(id)]; $('[data-more]').hidden = false; const app = body.firstElementChild; if (app && EDITING.has(id)) { app.classList.add('mb4-editing'); app.querySelectorAll('details.mb4-edcard').forEach((d) => { d.open = true; }); } }
+function drawApp(body) { const id = view.slice(4); if (!meta(id)) { go('home'); return; } body.innerHTML = '<div class="mb4-page"></div>'; appTab(body.firstElementChild, id); }
 function mountApp(body, id) {
     const def = R.engine.reg.get(id), E = R.engine;
     if (!def) { body.innerHTML = ''; return; }
