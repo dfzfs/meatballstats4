@@ -99,7 +99,11 @@ export function tailText(e, { now = null, before = null, start = '' } = {}) {
     const named = plain(L.filter((l) => l[0] === 'date').at(-1)?.[1]);
     const moved = !!now && !!before && (now.day !== before.day || (now.date ?? '') !== (before.date ?? ''));
     if (!rest.length && !named && !moved) return '';   // time of day or place alone: not worth a line
-    const date = now ? plain(now.date || dayKo(now, now.day, start) || (now.day > 1 ? `${now.day}일 차` : '')) : named;
+    // the date the story named, when it names a day ("November 6, 1525") — a loose one ("November", "mid December") gives way
+    // to the day the story clock has counted, so the memory extension is never handed a month alone
+    const exact = (d) => /\d/.test(String(d ?? '').replace(/\d{3,}/g, ''));
+    const counted = now ? dayKo(now, now.day, start) : '';
+    const date = now ? plain((exact(now.date) ? now.date : counted || now.date) || (now.day > 1 ? `${now.day}일 차` : '')) : named;
     const tod = now?.tod ? TOD_KO[now.tod] ?? '' : '';
     const place = plain(String(now?.loc ?? L.filter((l) => l[0] === 'loc').at(-1)?.[1] ?? '').split('>').map((x) => x.trim()).filter(Boolean).slice(-2).join(' ')).slice(0, 40);
     const bar = [date ? `📅 ${date}` : '', tod ? `🕗 ${tod}` : '', place ? `📍 ${place}` : ''].filter(Boolean);

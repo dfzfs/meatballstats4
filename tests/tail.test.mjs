@@ -96,3 +96,11 @@ test('「AI에게 가리기」: a hidden app keeps recording, and none of its li
     assert.equal(t.state('scene').loc, '바닷가 마을 > 시장', 'the record goes on');
     assert.match(t.E.tailFor(0), /📅 3월 2일/, 'and it is still handed to the memory extension');
 });
+
+test('a loose date ("November") gives way to the counted day; a date that names a day is kept as written', async () => {
+    const t = await world();
+    t.record(4, [['time', '+1d morning'], ['date', 'March'], ['npc', '상인=과일을 파는 사람']]);
+    assert.match(t.E.tailFor(4), /^\[ 📅 3월 3일 · /, 'not "March" alone');
+    t.record(4, [['date', 'March 9, 1702 (Thursday)'], ['npc', '상인=과일을 파는 사람']]);
+    assert.match(t.E.tailFor(4), /^\[ 📅 March 9, 1702 \(Thursday\) · /);
+});
