@@ -338,13 +338,12 @@ function drawHome(body) {
         const info = entryInfo(e), on = e.apps.filter((id) => R.isOn(id)), single = e.apps.length === 1;
         const line = chat && on.length ? liveLine(e, S) : '';
         const sub = line ? `<small class="mb4-ent-live">${esc(line)}</small>` : `<small>${esc(info.desc ?? '')}</small>`;
-        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on${sending.has(id) ? ' mb4-send' : ''}" title="${esc(meta(id)?.name ?? id)}${sending.has(id) ? ' · 지금 AI에게 보내요' : ''}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
-        // 🤝 with the memory-extension switch on, every entry says whether its records are handed over or stay Meatball's own
-        const handed = on.filter((id) => SHARED.includes(id));
-        const mark = !share ? '' : handed.length ? `<span class="mb4-share yes" title="요약 확장에 기록을 넘겨요">🤝 요약 확장에도${!single && handed.length < on.length ? ` · ${handed.map((id) => meta(id)?.name ?? id).join(' · ')}만` : ''}</span>` : '<span class="mb4-share no" title="요약 확장에 넘기지 않아요">미트볼만</span>';
-        const hid = on.filter((id) => appSet(id).mute);
-        const hidMark = hid.length ? `<span class="mb4-share hid" title="AI에게 가려 둔 앱">🙈 AI에게 가림${!single && hid.length < on.length ? ` · ${hid.map((id) => meta(id)?.name ?? id).join(' · ')}` : ''}</span>` : '';
-        return `<div class="mb4-ent on${share ? (handed.length ? ' mb4-shared' : ' mb4-own') : ''}${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${single ? badge(info.cost) : ''}${mark}${hidMark}${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
+        // dots only, nothing beside the name: 🔴 a line goes to the main model now · 🟡 records are handed to the memory extension · grey = hidden from the AI
+        const dots = (id) => `${sending.has(id) ? ' mb4-send' : ''}${share && SHARED.includes(id) ? ' mb4-hand' : ''}${appSet(id).mute ? ' mb4-hid' : ''}`;
+        const say = (id) => [meta(id)?.name ?? id, sending.has(id) ? '지금 AI에게 보내요' : '', share && SHARED.includes(id) ? '요약 확장에도 넘겨요' : '', appSet(id).mute ? 'AI에게 가려 둠' : ''].filter(Boolean).join(' · ');
+        const right = single || on.length < 2 ? '' : `<span class="mb4-ent-parts">${on.map((id) => `<i class="on${dots(id)}" title="${esc(say(id))}">${meta(id)?.icon ?? ''}</i>`).join('')}</span>`;
+        const whole = `${on.some((id) => sending.has(id)) ? ' mb4-send' : ''}${share && on.some((id) => SHARED.includes(id)) ? ' mb4-hand' : ''}${on.length && on.every((id) => appSet(id).mute) ? ' mb4-hid' : ''}`;
+        return `<div class="mb4-ent on${whole}" data-go="page:${e.id}">${icon(info)}<div class="mb4-ent-t"><b>${esc(info.name)}</b>${sub}</div>${right}<span class="mb4-chev">›</span></div>`;
     };
     const ext = R.externals().filter((a) => !homeOf(a.id) && R.isOn(a.id));
     const got = shelf.entries.filter((e) => e.apps.some((id) => R.isOn(id)));
@@ -357,10 +356,10 @@ function drawHome(body) {
         ${chat ? loveNote() : ''}
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === shelfId ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(sh)}</small></button>`).join('')}</div>
         <p class="mb4-lead">${esc(shelf.hint)} · 받은 앱만 보여요.</p>
-        <p class="mb4-sharekey"><span class="mb4-dot"></span> 지금 AI에게 글을 보내는 앱${share ? ' <span class="mb4-share yes">🤝 요약 확장에도</span> 기록을 넘기는 앱 <span class="mb4-share no">미트볼만</span> 넘기지 않는 앱' : ''}</p>
+        <p class="mb4-sharekey"><span class="mb4-dot"></span> AI에게 가요${share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</p>
         ${got.length ? `<div class="mb4-ents">${got.map(entry).join('')}</div>` : kit.empty(shelf.icon, '이 칸에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}
         <div class="mb4-ents">${door}</div>
-        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}${sending.has(a.id) ? ' mb4-send' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}${share ? '<span class="mb4-share no">미트볼만</span>' : ''}<small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
+        ${ext.length ? `<h5 class="mb4-sec">🧩 따로 깐 앱</h5><div class="mb4-ents">${ext.map((a) => `<div class="mb4-ent${R.isOn(a.id) ? ' on' : ''}${sending.has(a.id) ? ' mb4-send' : ''}${appSet(a.id).mute ? ' mb4-hid' : ''}" data-go="app:${a.id}">${icon(a)}<div class="mb4-ent-t"><b>${esc(a.name ?? a.id)}</b><small>${esc(a.desc ?? '')}</small></div><span class="mb4-chev">›</span></div>`).join('')}</div>` : ''}
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
