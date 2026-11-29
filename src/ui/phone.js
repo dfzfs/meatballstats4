@@ -344,6 +344,7 @@ const appCell = (id, M) => `<button class="mb4-cell${M.of([id])}" data-cell="a:$
 function folderCell(fid, f, M) {
     const on = f.apps.filter((id) => R.isOn(id));
     if (!on.length) return '';
+    if (on.length === 1 && !arranging) return appCell(on[0], M);   // a folder with one app got: just that app (the folder shows again while arranging)
     return `<button class="mb4-cell mb4-cell-f${M.of(on)}" data-cell="f:${esc(fid)}" title="${esc(on.map((id) => meta(id)?.name ?? id).join(' · '))}"><span class="mb4-app-ico mb4-folder">${on.slice(0, 4).map((id) => `<i>${meta(id)?.icon ?? '📦'}</i>`).join('')}</span><span class="mb4-cell-n">${esc(f.name)}</span></button>`;
 }
 const legend = (M) => `<p class="mb4-sharekey"><span><span class="mb4-dot"></span> AI에게 가요${M.share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</span><button class="mb4-link" data-arrange>${arranging ? '✔ 정리 끝' : '정리'}</button></p>${arranging ? '<div class="mb4-banner">아이콘을 누르면 옮기거나 폴더에 넣을 수 있어요.</div>' : ''}`;

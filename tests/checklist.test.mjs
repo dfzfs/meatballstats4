@@ -121,7 +121,7 @@ test('🩺 점검 warns when the note to the main model gets long, naming the ap
 test('apps not got from 🛍 마켓 are not on the phone: home and pages list only got apps, and home has a door to the market', () => {
     const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
     assert.match(PH, /R\.isOn\(HG\.idOf\(key\)\) \? appCell\(/, 'home draws an app only when it was got');
-    assert.match(PH, /const on = f\.apps\.filter\(\(id\) => R\.isOn\(id\)\);\n    if \(!on\.length\) return '';/, 'a folder with nothing got is not drawn');
+    assert.match(PH, /const on = f\.apps\.filter\(\(id\) => R\.isOn\(id\)\);\n    if \(!on\.length\) return '';\n/, 'a folder with nothing got is not drawn');
     assert.match(PH, /class="mb4-cell mb4-cell-market" data-go="market"/);
     assert.doesNotMatch(PH, /mb4-ent-sw" data-stop/, 'no on/off switch on home');
 });
