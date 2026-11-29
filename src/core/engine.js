@@ -18,7 +18,8 @@ import { parseAnswer, brokenKind, validate } from './parse.js';
 import { fold, pending, prune, unread } from './ledger.js';
 import { compose } from './note.js';
 import { meter } from './meter.js';
-import { cleanText, fingerprint, isReply, isUserTurn, isRecord } from './text.js';
+import { cleanText, fingerprint, isReply, isUserTurn, isRecord, body } from './text.js';
+import { tailText, tailWorth } from './share.js';
 
 export const STORE_V = 1;
 // Lines the reader wrote that were not kept, kept beside the record for the "how it was judged" view (small: 6 at most).
@@ -123,6 +124,23 @@ export class Engine {
         });
         return out;
     }
+    // 「답 끝에 기록 한 줄」: the words for reply i, from what was recorded for it and the story clock at that point.
+    // '' = nothing worth a line · null = not read yet (leave the reply as it is)
+    tailFor(i) {
+        const chat = this.host.chat(), m = chat[i], st = this.host.store(false);
+        if (!isReply(m)) return null;
+        const fp = fingerprint(m), rec = st?.ev?.[fp];
+        if (!rec) return null;
+        const e = { L: rec.L ?? [], fixed: st?.fix?.[fp] ?? [] };
+        if (!tailWorth(e)) return '';
+        let now = null, before = null;
+        if (this.reg.has('scene')) {
+            const at = (upto) => { try { return fold({ chat, records: st.ev ?? {}, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, upto }).scene ?? null; } catch (x) { return null; } };
+            this.folding = true;
+            try { now = at(i + 1); before = at(i); } finally { this.folding = false; }
+        }
+        return tailText(e, { now, before, start: st?.apps?.calendar?.start ?? '' });
+    }
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {
         const out = [];
@@ -196,7 +214,7 @@ export class Engine {
                 this.stats.status = 'ok';
             }
         } finally { this.busy = false; }
-        if (calls) { prune(st.ev, this.host.chat(), 400, st); this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); }
+        if (calls) { prune(st.ev, this.host.chat(), 400, st); this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); try { this.host.afterRead?.(); } catch (e) { /* optional */ } }
         return calls;
     }
     // Read one reply again on request (the person saw it was read wrong).
@@ -207,7 +225,7 @@ export class Engine {
         for (let j = i - 1; j >= 0; j--) { if (isUserTurn(chat[j])) { user = chat[j].mes ?? ''; break; } if (isReply(chat[j])) break; }
         const st = this.host.store(true);
         delete (st.ev ??= {})[fingerprint(m)];
-        return this.read({ force: { i, fp: fingerprint(m), reply: m.mes, user } });
+        return this.read({ force: { i, fp: fingerprint(m), reply: body(m.mes), user } });
     }
 
     // The newest reply was extended, not replaced: its record and hand-made corrections move to the longer text.
@@ -220,7 +238,7 @@ export class Engine {
         st.ev[fp] = { ...st.ev[oldFp], t: Date.now(), cont: true };
         if (st.fix?.[oldFp]) { st.fix[fp] = st.fix[oldFp]; delete st.fix[oldFp]; }
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
-        const added = String(m.mes ?? '').slice(oldLen);
+        const added = body(m.mes).slice(oldLen);
         if (cleanText(added).length < minAdded || !this.reg.keys().length) return 0;
         return this.read({ force: { i, fp, reply: added, user: '', merge: true } });
     }
@@ -277,6 +295,7 @@ export class Engine {
         } finally { this.busy = false; }
         if (calls) this.host.saveChat();
         this.touch(); this.refresh(); this.host.changed();
+        if (calls) { try { this.host.afterRead?.({ all: true }); } catch (e) { /* optional */ } }
         return { done, total: all.length, calls };
     }
     // Records brought in from somewhere else (an earlier generation's data): never overwrite what is already here.

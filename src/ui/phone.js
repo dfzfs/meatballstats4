@@ -617,6 +617,7 @@ function drawSet(body) {
     body.innerHTML = `
         ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
         ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '같은 말을 AI에게 두 번 하지 않아요')}
+            ${c.share ? sw('data-c="shareAuto"', c.shareAuto, '✍️ 답마다 기록 한 줄 붙이기', '요약 확장이 읽는 숨은 한 줄 · AI를 더 부르지 않아요') : ''}
             ${c.share && hasChat() ? (() => {
                 // 📋 what Meatball recorded, handed to the memory extension: one "remember" line and record messages in the chat
                 const log = E.log(), line = rememberLine(log), todo = log.filter((e) => recordText(e)).length, have = countRecords(ctx().chat ?? []);
@@ -628,6 +629,7 @@ function drawSet(body) {
             <details><summary class="mb4-hint">자세히</summary>
                 <p class="mb4-hint"><b>켜면 AI에게 안 보내는 것</b><br>인물 소개 · 관계 단계 · 지난 흐름 · 낱말로 걸린 설정 카드 · 기한 전 약속. 폰 화면과 기록은 그대로예요.</p>
                 <p class="mb4-hint"><b>계속 보내는 것</b><br>돈 · 수치 · 호감 숫자 · 생활 · 주사위 · 지시 · 지금 시간과 장소 한 줄 · 손으로 적은 메모 · 📌 늘 보내는 설정 · 오늘이 기한인 약속.</p>
+                <p class="mb4-hint"><b>✍️ 답마다 기록 한 줄</b><br>미트볼이 답을 읽은 뒤, 날짜 · 장소 · 새 인물 · 관계 · 약속이 있는 답 끝에 짧은 한 줄을 직접 붙여요. 화면에는 안 보이고 AI에게도 안 보내요(숨기는 정규식은 미트볼이 알아서 넣고 빼요). 끄면 이 채팅의 줄을 모두 지우고, 다른 채팅은 열 때 지워요. 이미 요약한 채팅에서 켜면 요약 확장이 그 답을 「고쳐진 답」으로 볼 수 있어요.</p>
                 <p class="mb4-hint"><b>📋 기록 알려 주기</b><br>날짜 · 새 인물 · 관계 · 약속만 넘겨요. 요약 확장의 「기억해」 명령어로 한 줄을 넣고, 해당 답 바로 뒤에 작은 「Record」 메시지를 넣어요(확장마다 읽는 쪽이 달라요). Record 메시지는 AI에게 보내지 않고, 지워도 다시 넣을 수 있어요. 이미 요약한 채팅에서는 메시지 번호가 밀리니 요약 전에 써 주세요.</p>
                 <p class="mb4-hint"><b>주의</b><br>요약 확장은 하나만 켜 주세요. 요약 확장에 장면 연출 기능이 있으면 그쪽이나 🎬 지시 중 한쪽만 써 주세요. 읽는 간격을 2답마다로 두면 AI 호출이 덜 겹쳐요.</p>
                 ${(() => { const line = hasChat() ? rememberLine(E.log()) : ''; return line ? `<p class="mb4-hint"><b>「기억해」로 보낼 한 줄</b></p><pre class="mb4-pre">${esc(line)}</pre>` : ''; })()}
@@ -664,7 +666,16 @@ function drawSet(body) {
             ${kit.hint(`대화 글은 건드리지 않아요. 미트볼 ${VERSION}`)}`)}`;
     // switched back on: replies written while paused are read the usual way (one at a time, newest first)
     const refresh = () => { E.touch(); E.refresh(); R.redrawFrame(); R.kick?.(); draw(true); };
-    body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', () => { c[el.dataset.c] = el.checked; saveCfg(); if (el.dataset.c === 'dock') { if (el.checked) dock(); else undock(); } refresh(); }));
+    body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', async () => {
+        c[el.dataset.c] = el.checked; saveCfg(); if (el.dataset.c === 'dock') { if (el.checked) dock(); else undock(); }
+        // ✍️ the line on the end of replies follows its switch (and the one above it): put on from the records, or taken off
+        if (el.dataset.c === 'shareAuto' || el.dataset.c === 'share') {
+            const rule = R.tailRegex(R.tailsWanted()), n = hasChat() ? R.syncTails({ all: true }) : 0;
+            if (el.dataset.c === 'shareAuto') toast(el.checked ? `이제 답을 읽을 때마다 붙여요${n ? ` · 지금 ${n}개 답에 붙였어요` : ''}.` : `껐어요${n ? ` · ${n}개 답에서 지웠어요` : ''}.`);
+            if ((rule || n) && hasChat()) { try { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); } catch (e) { /* shown the next time the chat is drawn */ } }
+        }
+        refresh();
+    }));
     body.querySelector('[data-s]').addEventListener('change', (e) => { store(true).off = e.target.checked; saveChat(); refresh(); });
     body.querySelector('[data-side]').addEventListener('change', (e) => { c.side = e.target.checked ? 'left' : 'right'; saveCfg(); root.classList.toggle('mb4-left', c.side === 'left'); dock(); });
     body.querySelectorAll('[data-taproom]').forEach((b) => b.addEventListener('click', () => { c.tapRoom = b.dataset.taproom; saveCfg(); draw(true); }));

@@ -1,6 +1,6 @@
 // The shared ledger: every app's state, rebuilt from the chat in order. Nothing is stored as a running total,
 // so swipes, deletions, edits and branches are always right — the state is whatever the chat on screen adds up to.
-import { fingerprint, isReply, isStory, isHidden } from './text.js';
+import { fingerprint, isReply, isStory, isHidden, body } from './text.js';
 import { meToUser } from './parse.js';
 
 // chat: messages · records: { fingerprint: { L: [[key, value, quote?], ...] } } · fixes: { fingerprint: [[key, value], ...] } · reg: active apps
@@ -42,7 +42,7 @@ export function pending({ chat = [], records = {}, max = 2 }) {
         if (records[fp]) break;   // everything older than the newest read reply is left alone (read on request only)
         let user = '';
         for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && (!chat[j].is_system || isHidden(chat[j]))) { user = chat[j].mes ?? ''; break; } if (isStory(chat[j])) break; }
-        out.push({ i, fp, reply: m.mes, user });
+        out.push({ i, fp, reply: body(m.mes), user });
     }
     return out;
 }
@@ -73,7 +73,7 @@ export function unread({ chat = [], records = {} }) {
         if (records[fp]) return;
         let user = '';
         for (let j = i - 1; j >= 0; j--) { if (chat[j].is_user && (!chat[j].is_system || isHidden(chat[j]))) { user = chat[j].mes ?? ''; break; } if (isStory(chat[j])) break; }
-        out.push({ i, fp, reply: m.mes, user });
+        out.push({ i, fp, reply: body(m.mes), user });
     });
     return out;
 }

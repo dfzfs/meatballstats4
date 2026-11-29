@@ -4,6 +4,7 @@
 //   2. small record messages placed in the chat after the reply they belong to (a memory extension reads the chat).
 // Record messages never go to the main model (index.js takes them out of the prompt) and Meatball itself skips them.
 import { isRecord, isReply } from './text.js';
+import { dayKo } from './clock.js';
 
 // Only what a summary should not miss: when, where, who came or went, how two people stand, promises.
 const KEEP = [['date', 'Date'], ['loc', 'Place'], ['npc', 'Person'], ['gone', 'Left the story'], ['role', 'Position'], ['tie', 'Relationship'], ['promise', 'Promise'], ['done', 'Promise settled']];
@@ -82,3 +83,25 @@ export function rememberLine(log = [], room = 1500) {
 export const rememberCommands = (commands) => (Array.isArray(commands) ? commands : Object.keys(commands ?? {})).filter((k) => /^[a-z0-9]+-remember$/i.test(k));
 // A line safe to hand to a slash command (no pipes, macros or line breaks that would end or change the command).
 export const forCommand = (line) => String(line ?? '').replace(/[\r\n]+/g, ' ').replace(/\|/g, '/').replace(/\{\{|\}\}/g, '').trim();
+
+// ── 「답 끝에 기록 한 줄」: the words hung on the end of a reply (src/core/text.js withTail) ──
+// First a one-line status bar, the shape memory extensions already look for in a reply ("[ 📅 date · 🕗 time · 📍 place ]"),
+// then what else was recorded: people, ties, promises. Written by code from the record: no model call.
+const TOD_KO = { dawn: '새벽', morning: '아침', noon: '낮', afternoon: '오후', evening: '저녁', night: '밤', midnight: '한밤중' };
+const TAIL_KEEP = [['npc', '👤 인물'], ['gone', '🚪 떠남'], ['role', '🏷 자리'], ['tie', '🤝 관계'], ['promise', '📌 약속'], ['done', '✅ 지킨 약속']];
+const plain = (v) => clean(v).replace(/>/g, '→').replace(/</g, '←').replace(/[\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+// Could this record need a line at all? (a cheap look, before the story clock is worked out)
+export const tailWorth = (e) => linesOf(e).some((l) => (l[0] === 'date' || l[0] === 'time' || TAIL_KEEP.some(([k]) => k === l[0])) && clean(l[1]));
+// now / before: 🧭 scene's state after and before this reply (null when that app is off) · start: the calendar's first day
+export function tailText(e, { now = null, before = null, start = '' } = {}) {
+    const L = linesOf(e);
+    const rest = TAIL_KEEP.map(([k, label]) => { const vs = [...new Set(L.filter((l) => l[0] === k).map((l) => plain(l[1])).filter(Boolean))].slice(0, 4); return vs.length ? `${label}: ${vs.join('; ')}` : ''; }).filter(Boolean);
+    const named = plain(L.filter((l) => l[0] === 'date').at(-1)?.[1]);
+    const moved = !!now && !!before && (now.day !== before.day || (now.date ?? '') !== (before.date ?? ''));
+    if (!rest.length && !named && !moved) return '';   // time of day or place alone: not worth a line
+    const date = now ? plain(now.date || dayKo(now, now.day, start) || (now.day > 1 ? `${now.day}일 차` : '')) : named;
+    const tod = now?.tod ? TOD_KO[now.tod] ?? '' : '';
+    const place = plain(String(now?.loc ?? L.filter((l) => l[0] === 'loc').at(-1)?.[1] ?? '').split('>').map((x) => x.trim()).filter(Boolean).slice(-2).join(' ')).slice(0, 40);
+    const bar = [date ? `📅 ${date}` : '', tod ? `🕗 ${tod}` : '', place ? `📍 ${place}` : ''].filter(Boolean);
+    return [bar.length ? `[ ${bar.join(' · ')} ]` : '', ...rest].filter(Boolean).join('\n').slice(0, 500);
+}

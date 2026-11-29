@@ -2,11 +2,28 @@
 
 // Story text only: reasoning blocks and markup are not part of what was written.
 export function cleanText(s) {
-    return String(s ?? '')
+    return body(s)
         .replace(/<(think|thinking|reasoning|details)\b[\s\S]*?<\/\1>/gi, '')
         .replace(/<\/?[a-z][^>]*>/gi, '')
         .replace(/\n{3,}/g, '\n\n')
         .trim();
+}
+
+// 「답 끝에 기록 한 줄」: a short block Meatball writes at the end of a reply so that a memory extension, which reads
+// the chat text, sees the date, the place, new people and promises (src/core/share.js builds the words). It is taken
+// out again exactly, so the reply's own text (and its fingerprint) never changes.
+export const TAIL_OPEN = '<meatball4>', TAIL_CLOSE = '</meatball4>';
+const TAIL = /(?:\n\n)?<meatball4>[\s\S]*?<\/meatball4>/g;
+export const hasTail = (mes) => typeof mes === 'string' && mes.includes(TAIL_OPEN);
+export const body = (mes) => { const t = String(mes ?? ''); return t.includes(TAIL_OPEN) ? t.replace(TAIL, '') : t; };
+export const tailOf = (mes) => (String(mes ?? '').match(/<meatball4>\n?([\s\S]*?)\n?<\/meatball4>/)?.[1] ?? '');
+export const withTail = (mes, text) => (text ? `${body(mes)}\n\n${TAIL_OPEN}\n${text}\n${TAIL_CLOSE}` : body(mes));
+// What the prompt builder is given: the same list with those blocks taken out of copies (the chat itself is untouched).
+export function tailsOut(list) {
+    if (!Array.isArray(list)) return 0;
+    let n = 0;
+    for (let i = 0; i < list.length; i++) if (hasTail(list[i]?.mes)) { list[i] = { ...list[i], mes: body(list[i].mes) }; n++; }
+    return n;
 }
 
 function fnv(s) {
@@ -20,12 +37,13 @@ export const shortId = (prefix, s) => `${prefix}${fnv(String(s ?? '').toLowerCas
 
 // A reply is identified by what it says, never by its position or swipe number. Swiping back to an old
 // version finds its old record; editing a reply makes it a new one; other tools may reorder the chat freely.
-export const fingerprint = (m) => `${fnv(String(m?.name ?? ''))}.${fnv(String(m?.mes ?? ''))}.${String(m?.mes ?? '').length}`;
+// (The line Meatball itself hangs on the end of a reply for a memory extension is not part of what the reply says.)
+export const fingerprint = (m) => { const t = body(m?.mes); return `${fnv(String(m?.name ?? ''))}.${fnv(t)}.${t.length}`; };
 
 // Messages that are part of the story. System notices and hidden messages are skipped.
 // A record message Meatball placed for a memory extension (src/core/share.js): never a reply, never read, never counted.
 export const isRecord = (m) => !!m?.extra?.mb4_record;
-export const isReply = (m) => !!m && !m.is_user && !m.is_system && !isRecord(m) && !!String(m.mes ?? '').trim();
+export const isReply = (m) => !!m && !m.is_user && !m.is_system && !isRecord(m) && !!body(m.mes).trim();
 export const isUserTurn = (m) => !!m && !!m.is_user && !m.is_system;
 // A message the person hid (eye button, /hide): SillyTavern only sets is_system on it. Its own notices
 // (narrator, comment, help…) carry extra.type or the system name, so those stay out.

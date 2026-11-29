@@ -2,10 +2,12 @@
 // all that runs. The engine (src/st/runtime.js) and the phone (src/ui/phone.js) are imported only when needed.
 import { ctx, cfg, saveCfg, toast } from './src/st/host.js';
 import { paint } from './src/st/look.js';
+import { tailsOut } from './src/core/text.js';
 
 // Record messages (placed in the chat for a memory extension, src/core/share.js) never reach the main model: the
 // prompt builder hands its message list here first. Kept in this file so it works even while the rest is not loaded.
-globalThis.mb4KeepRecordsHome = (chat) => { if (Array.isArray(chat)) for (let i = chat.length - 1; i >= 0; i--) if (chat[i]?.extra?.mb4_record) chat.splice(i, 1); };
+globalThis.mb4KeepRecordsHome = (chat) => { if (Array.isArray(chat)) for (let i = chat.length - 1; i >= 0; i--) if (chat[i]?.extra?.mb4_record) chat.splice(i, 1); tailsOut(chat); };
+// (the line hung on the end of a reply for a memory extension is taken out of the copies the same way)
 
 let runtime = null, phone = null;
 const loadRuntime = async () => (runtime ??= await import('./src/st/runtime.js'));
