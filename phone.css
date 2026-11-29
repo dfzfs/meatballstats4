@@ -427,3 +427,9 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-more { margin: 4px 0 10px; }
 .mb4-more > summary { cursor: pointer; list-style: none; padding: 8px 4px; font-size: 13px; color: var(--sub, #888); text-align: center; }
 .mb4-more > summary::-webkit-details-marker { display: none; }
+
+/* an app whose helper app is off */
+.mb4-needs { margin: 0 0 12px; padding: 10px 12px; font-size: 13px; }
+.mb4-needs > div { display: flex; align-items: center; gap: 8px; }
+.mb4-needs > div + div { margin-top: 6px; }
+.mb4-needs span { flex: 1; }

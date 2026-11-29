@@ -5,13 +5,24 @@
 // apps were listening), a self-check screen, and one copyable report with every secret masked.
 import { cleanText, clip } from '../core/text.js';
 import { esc, card, empty, hint, acts, pill } from '../ui/kit.js';
+import { BUILTIN } from './catalog.js';
 
 const WHY = { 'key-off': '그 키의 앱이 꺼져 있었음', 'no-quote': '인용이 답에 없음', 'app-refused': '앱이 받지 않음 (형식 · 범위)', form: '형식이 틀림', empty: '값이 비어 있음' };
 const FAIL = { empty: '빈 대답', garbled: '깨진 대답', nokeys: '알아볼 줄이 없음' };
 const SRC = { fill: '한 번에 읽기', gap: '모아 읽기', v3: '3세대에서 옮김', v2: '2세대에서 옮김', v1: '1세대에서 옮김' };
 
 // Self-check rows: [{ lv: 'good'|'mid'|'bad', title, sub }] — what the second generation's doctor looked at, for this build.
-export function checkRows(st, log) {
+// How often the reader got each app wrong: lines it wrote vs lines the person corrected by hand (a hand fix is the
+// clearest sign of a wrong reading). -> [{ app, read, fixed }] for apps with at least one hand fix, worst first.
+export function fixRates(log, ownerOf = () => '') {
+    const T = {};
+    const bump = (k, f) => { const a = ownerOf(k) || ''; if (!a) return; (T[a] ??= { app: a, read: 0, fixed: 0 })[f]++; };
+    for (const e of log) { for (const l of e.L ?? []) bump(l[0], 'read'); for (const l of e.fixed ?? []) bump(l[0], 'fixed'); }
+    return Object.values(T).filter((x) => x.fixed).sort((a, b) => b.fixed / Math.max(1, b.read + b.fixed) - a.fixed / Math.max(1, a.read + a.fixed));
+}
+const NOTE_BIG = 3000;   // characters of note per reply before the self-check calls it long
+const appName = (id) => { const a = BUILTIN.find((x) => x.id === id); return a ? `${a.icon} ${a.name}` : id; };
+export function checkRows(st, log, ownerOf = null) {
     const R = [], add = (lv, title, sub) => R.push({ lv, title, sub });
     add(st.paused ? 'mid' : 'good', st.paused ? '멈춤' : '켜짐', st.paused ? '지금은 쪽지도 읽기도 쉬어요' : `앱 ${st.apps.length}개가 켜져 있어요`);
     add(st.keys.length ? 'good' : 'mid', '답 읽기', st.keys.length ? `답마다 1번 읽어요 · 키 ${st.keys.length}개` : '읽을 키가 있는 앱이 없어요 (AI 호출 0)');
@@ -24,6 +35,13 @@ export function checkRows(st, log) {
     if (scr.length) add('mid', '막은 쪽지 줄', `${scr.filter((x) => x.held).length}줄은 통째로 안 보냈고 ${scr.filter((x) => !x.held).length}줄은 낱말만 가리고 보냈어요 (${[...new Set(scr.map((x) => x.app))].join(' · ')} → ${[...new Set(scr.map((x) => x.by))].join(' · ')}이 막음)`);
     if (/^error/.test(st.status ?? '')) add('bad', '연결', `${st.status} · ⚙️ 설정에서 연결을 확인해 주세요`);
     else if (st.calls) add('good', '연결', `이번 세션 호출 ${st.calls}번 · 받은 줄 ${st.kept} · 버린 줄 ${st.dropped}`);
+    if (ownerOf) {
+        const F = fixRates(log, ownerOf);
+        if (F.length) for (const x of F.slice(0, 4)) { const pct = Math.round(x.fixed / (x.read + x.fixed) * 100); add(pct >= 25 ? 'bad' : pct >= 10 ? 'mid' : 'good', `${appName(x.app)} 정확도`, `읽은 ${x.read + x.fixed}줄 중 ${x.fixed}줄을 손으로 고쳤어요 (${pct}%)${pct >= 25 ? ' · 자주 틀려요. 읽는 AI를 더 똑똑한 모델로 바꾸거나 이 앱을 꺼 보세요' : ''}`); }
+        else if (log.some((e) => (e.L ?? []).length)) add('good', '정확도', '아직 손으로 고친 줄이 없어요');
+    }
+    if (st.noteChars > NOTE_BIG) add('mid', '본편 쪽지', `${st.noteChars}자 · 답마다 이만큼 더 들어가요. 많이 쓰는 앱: ${(st.noteBy ?? []).slice(0, 3).map(([a, n]) => `${appName(a)} ${n}자`).join(' · ')}`);
+    else if (st.noteChars) add('good', '본편 쪽지', `${st.noteChars}자`);
     if (st.promptChars > 6000) add('mid', '읽는 프롬프트', `${st.promptChars}자 · 앱을 줄이면 빨라져요`);
     return R;
 }
@@ -83,7 +101,7 @@ export default {
                 : empty('📒', only ? '이 앱이 적은 답이 없어요' : '아직 기록이 없어요', 'AI 답이 오면 여기 쌓여요'));
         } else if (tab === 'check') {
             const L = { good: '✅', mid: '🟡', bad: '❌' };
-            body = card('🩺 자가 점검', checkRows(st, all).map((r) => `<div class="mb4-rec-chk"><i>${L[r.lv]}</i><span><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span></div>`).join('')) + hint('AI를 부르지 않고 지금 채팅만 살펴요.');
+            body = card('🩺 자가 점검', checkRows(st, all, (k) => api.core.ownerOf?.(k) ?? '').map((r) => `<div class="mb4-rec-chk"><i>${L[r.lv]}</i><span><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></span></div>`).join('')) + hint('AI를 부르지 않고 지금 채팅만 살펴요.');
         } else {
             body = card('📋 보고서', `<p class="mb4-hint">켜진 앱 · 보낸 쪽지 · 최근 15답에서 읽은 줄과 버린 줄을 글 하나로 모아요. 비밀 내용은 가려져요.</p>
                 <div class="mb4-btnrow"><button class="mb4-btn wide" data-act="copy">📋 복사하기</button></div><textarea class="mb4-input" rows="8" readonly data-f="rep"></textarea>`);

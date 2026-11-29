@@ -85,3 +85,35 @@ test('a background redraw waits while the ⋯ menu is open (it used to shut the 
     assert.match(PH, /function closeMenu\(\) \{[^\n]*if \(pendingDraw\)/);
     assert.match(CSS, /\.mb4-menu-box \{[^}]*background: linear-gradient\(var\(--card\), var\(--card\)\), var\(--bg1\)/);
 });
+
+test('🩺 점검 shows how often each app was corrected by hand, worst first', async () => {
+    const { fixRates, checkRows } = await import(src('apps/record.js'));
+    const owner = (k) => ({ tie: 'bonds', cash: 'wallet' })[k] ?? '';
+    const log = [
+        { L: [['tie', '도윤>하루=friends'], ['cash', '+300']], fixed: [['tie', '도윤>하루=strangers']] },
+        { L: [['cash', '-50'], ['cash', '-20'], ['tie', '도윤>하루=friends']], fixed: [] },
+    ];
+    const F = fixRates(log, owner);
+    assert.deepEqual(F.map((x) => [x.app, x.read, x.fixed]), [['bonds', 2, 1]]);
+    const st = { paused: false, apps: ['bonds'], keys: ['tie'], calls: 1, kept: 5, dropped: 0, unread: 0, status: 'ok' };
+    const row = checkRows(st, log, owner).find((r) => /정확도/.test(r.title));
+    assert.match(row.title, /관계/);
+    assert.match(row.sub, /3줄 중 1줄/);
+    assert.equal(row.lv, 'bad');
+});
+
+test('an app that leans on another one names it while it is off', async () => {
+    const { BUILTIN } = await import(src('apps/catalog.js'));
+    const need = (id) => (BUILTIN.find((a) => a.id === id).needs ?? []).map((x) => x[0]);
+    assert.deepEqual(need('heart'), ['bonds']);
+    assert.deepEqual(need('life'), ['scene']);
+    for (const a of BUILTIN) for (const [n] of a.needs ?? []) assert.ok(BUILTIN.some((b) => b.id === n), `${a.id} needs a real app`);
+});
+
+test('🩺 점검 warns when the note to the main model gets long, naming the apps that make it long', async () => {
+    const { checkRows } = await import(src('apps/record.js'));
+    const st = { paused: false, apps: ['memo', 'scene'], keys: [], calls: 0, kept: 0, dropped: 0, unread: 0, status: '', noteChars: 4200, noteBy: [['memo', 3000], ['scene', 900]] };
+    const row = checkRows(st, []).find((r) => r.title === '본편 쪽지');
+    assert.equal(row.lv, 'mid');
+    assert.match(row.sub, /메모 3000자/);
+});

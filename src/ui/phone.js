@@ -457,6 +457,8 @@ function mountApp(body, id) {
             // a read-only summary for self-check and reports (no secrets: the reader's prompt is not included)
             status: () => ({ ...E.stats, lastPrompt: undefined, lastAnswer: undefined, promptChars: E.stats.lastPrompt?.length ?? 0, apps: E.reg.list().map((a) => a.id), keys: E.reg.keys().map((k) => k.id), paused: E.paused(), unread: E.unreadCount(), version: VERSION, gen: '',
                 // note lines another app held back or changed on the way out (shown in the self-check)
+                // how long the note to the main model is now, and which apps make it long: [[app, chars], …] biggest first
+                ...(() => { try { const n = E.note(); return { noteChars: (n.state + n.now).length, noteBy: Object.entries(n.by ?? {}).map(([a, x]) => [a, [...x.state, ...x.now].join('').length]).sort((p, q) => q[1] - p[1]) }; } catch (e) { return { noteChars: 0, noteBy: [] }; } })(),
                 screened: (() => { try { return (E.note().screened ?? []).map((x) => ({ app: x.app, by: x.by, held: !x.to, line: x.to ?? '' })); } catch (e) { return []; } })() }),
             ownerOf: (k) => E.reg.ownerOf(k)?.id ?? '' },
         ...(id === 'helper' ? { helper: {
@@ -498,6 +500,8 @@ function drawPage(body) {
     if (tab === 'all') (e.id === 'cast' ? castOverview : overview)(box, e); else appTab(box, tab, multi);
     wireSwitches(body);
 }
+// 이 / 가 after a Korean word (가 after a vowel or a non-Korean letter)
+const iga = (w) => { const c = String(w).trim().slice(-1).charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '이' : '가'; };
 function appTab(box, id, multi) {
     const a = meta(id);
     if (!R.engine.reg.has(id)) {
@@ -510,6 +514,12 @@ function appTab(box, id, multi) {
     const chatty = !!R.engine.reg.get(id)?.chat;
     box.innerHTML = chatty ? '<div></div>' : `<div></div><div class="mb4-tabfoot">${badge(a?.cost)}<button class="mb4-btn ${editing ? '' : 'ghost '}sm" data-editmode>${editing ? '✔ 다 고쳤어요' : '✏️ 고치기'}</button><button class="mb4-link" data-turnoff>${multi ? `「${esc(a?.name ?? id)}」 끄기` : '끄기'}</button></div>`;
     mountApp(box.firstElementChild, id);
+    // an app that leans on another one that is off says so, with a way to switch it on
+    const miss = (a?.needs ?? []).filter(([nid]) => !R.isOn(nid));
+    if (miss.length) {
+        box.insertAdjacentHTML('afterbegin', `<div class="mb4-tip mb4-needs">${miss.map(([nid, why]) => `<div><span>⚠ ${meta(nid)?.icon ?? ''} ${esc(meta(nid)?.name ?? nid)}${iga(meta(nid)?.name ?? nid)} 꺼져 있어서 ${esc(why)}</span><button class="mb4-btn sm" data-needon="${esc(nid)}">켜기</button></div>`).join('')}</div>`);
+        box.querySelectorAll('[data-needon]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; const why = await R.setApp(b.dataset.needon, true); if (why) toast('켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning'); draw(true); }));
+    }
     if (chatty) {
         menuItems = [...menuItems, { sec: '이 앱' },
             { icon: editing ? '✔' : '✏️', label: editing ? '다 고쳤어요' : '고치기', sub: '주고받은 말 · 요약을 직접 고쳐요', act: () => { if (EDITING.has(id)) EDITING.delete(id); else EDITING.add(id); draw(true); } },
