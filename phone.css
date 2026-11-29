@@ -475,3 +475,4 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-folder > i { font-style: normal; font-size: 14px; line-height: 1; }
 .mb4-menu-ask { display: flex; gap: 8px; padding: 6px 14px 12px; }
 .mb4-menu-ask .mb4-input { flex: 1; min-width: 0; }
+.mb4-grid-none { grid-column: 1 / -2; margin: 0; align-self: center; font-size: 12.5px; color: var(--sub); }

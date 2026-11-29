@@ -34,3 +34,20 @@ test('moving, folders in and out, a new folder, renaming, taking a folder apart'
     const all = [...L.order.filter((k) => !H.isFolder(k)).map(H.idOf), ...Object.values(L.folders).flatMap((f) => f.apps)].sort();
     assert.deepEqual(all, ['a', 'b', 'c', 'd'], 'no app was lost or doubled');
 });
+
+test('three tabs: each app once, an unplaced app goes to its own tab, icons move between tabs', () => {
+    const SH3 = [{ id: 's', entries: [{ id: 'one', apps: ['a'] }, { id: 'grp', name: '묶음', apps: ['b', 'c'] }] }, { id: 'd', entries: [{ id: 'two', apps: ['d'] }] }, { id: 'f', entries: [{ id: 'x', apps: ['e'] }] }];
+    const home = (id) => ({ a: 's', b: 's', c: 's', d: 'd', e: 'f' })[id] ?? '';
+    const known = ['a', 'b', 'c', 'd', 'e', 'out'];
+    const all = H.tidyShelves(null, SH3, known, home);
+    assert.deepEqual(all.s.order, ['a:a', 'f:grp']); assert.deepEqual(all.d.order, ['a:d']);
+    assert.deepEqual(all.f.order, ['a:e', 'a:out'], 'an app from outside lands on the last tab');
+    assert.ok(H.toShelf(all, 'a:d', 's')); assert.deepEqual(all.d.order, []); assert.equal(H.shelfOf(all, 'a:d'), 's');
+    assert.ok(H.toShelf(all, 'f:grp', 'f')); assert.deepEqual(all.f.folders.grp.apps, ['b', 'c']); assert.equal(all.s.folders.grp, undefined);
+    assert.ok(H.toShelf(all, 'a:c', 'd')); assert.deepEqual(all.f.folders.grp.apps, ['b']); assert.deepEqual(all.d.order, ['a:c']);
+    const again = H.tidyShelves(JSON.parse(JSON.stringify(all)), SH3, [...known, 'new'], (id) => (id === 'new' ? 'd' : home(id)));
+    assert.deepEqual(again.s.order, ['a:a', 'a:d']); assert.deepEqual(again.d.order, ['a:c', 'a:new']); assert.deepEqual(again.f.order, ['a:e', 'a:out', 'f:grp']);
+    const flat = Object.values(again).flatMap((L) => [...L.order.filter((k) => !H.isFolder(k)).map(H.idOf), ...Object.values(L.folders).flatMap((x) => x.apps)]).sort();
+    assert.deepEqual(flat, [...known, 'new'].sort(), 'no app lost or doubled');
+    assert.equal(H.freeFolderId(again), 'my1');
+});

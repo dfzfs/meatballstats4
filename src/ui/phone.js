@@ -329,8 +329,11 @@ function loveNote() {
 // ── home: a grid of small icons — apps and folders — arranged by the person, like a phone's own home screen (src/core/home.js) ──
 let arranging = false, cameFrom = 'home';
 const knownApps = () => [...BUILTIN.map((a) => a.id), ...R.externals().map((a) => a.id)];
-const layout = () => HG.tidy(cfg().home, knownApps(), HG.defaultLayout(SHELVES));
-const saveLayout = (L) => { cfg().home = L; saveCfg(); draw(true); };
+// three tabs (상태 · 지시 · 재미), each its own grid: { <shelfId>: { order, folders } }
+let shelfId = '';
+const shelves = () => HG.tidyShelves(cfg().home, SHELVES, knownApps(), (id) => homeOf(id)?.shelf.id ?? '');
+const saveShelves = (all) => { cfg().home = all; saveCfg(); draw(true); };
+const curShelf = () => { shelfId = SHELVES.some((x) => x.id === shelfId) ? shelfId : SHELVES.some((x) => x.id === cfg().shelf) ? cfg().shelf : SHELVES[0].id; return shelfId; };
 // 🔴 a line goes to the main model now · 🟡 records are handed to the memory extension · grey = hidden from the AI
 function marks() {
     const share = !!cfg().share;
@@ -359,50 +362,56 @@ function wireGrid(body) {
     }));
 }
 function drawHome(body) {
-    const E = R.engine, chat = hasChat(), L = layout(), M = marks();
+    const E = R.engine, chat = hasChat(), all = shelves(), sid = curShelf(), L = all[sid], M = marks();
     const cells = L.order.map((key) => (HG.isFolder(key) ? folderCell(HG.idOf(key), L.folders[HG.idOf(key)], M) : R.isOn(HG.idOf(key)) ? appCell(HG.idOf(key), M) : '')).join('');
+    const nOn = (X) => [...X.order.filter((k) => !HG.isFolder(k)).map(HG.idOf), ...Object.values(X.folders).flatMap((f) => f.apps)].filter((id) => R.isOn(id)).length;
     const keys = E.reg.keys().length, every = Math.max(1, Number(cfg().every) || 1);
     body.innerHTML = `${hero()}
         ${E.paused() ? '<div class="mb4-banner">⏸ 멈춤 중이에요. AI에 아무것도 보내지 않아요.</div>' : ''}
         ${chat ? catchUp() : ''}
         ${chat ? loveNote() : ''}
+        <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === sid ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(all[sh.id])}</small></button>`).join('')}</div>
         ${legend(M)}
-        <div class="mb4-grid">${cells}<button class="mb4-cell mb4-cell-market" data-go="market"><span class="mb4-app-ico" style="--c:#ff9f0a">🛍</span><span class="mb4-cell-n">마켓</span></button></div>
+        <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요.</p>`}<button class="mb4-cell mb4-cell-market" data-go="market"><span class="mb4-app-ico" style="--c:#ff9f0a">🛍</span><span class="mb4-cell-n">마켓</span></button></div>
         ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-load" data-go="set"><span>${keys ? `📖 ${every > 1 ? `답 ${every}개마다` : '답마다'} 읽기 1번 · 항목 ${keys}개` : '🍃 AI를 따로 부르지 않아요'}</span><span>⚙️ 설정 ›</span></div>`;
+    body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-stop]').forEach((el) => el.addEventListener('click', (e) => e.stopPropagation()));
     body.querySelector('[data-unnote]')?.addEventListener('click', (e) => { e.stopPropagation(); const T = R.engine.envOf('touch').store; T.note = null; saveChat(); draw(true); });
     wireGrid(body);
 }
 // 📁 one folder, opened: its apps as the same small icons
 function drawFolder(body) {
-    const fid = view.slice(7), L = layout(), f = L.folders[fid], M = marks();
+    const fid = view.slice(7), all = shelves(), sid = HG.shelfOf(all, `f:${fid}`), f = all[sid]?.folders[fid], M = marks();
     if (!f) { go('home'); return; }
     pageTitle = `📁 ${f.name}`;
     const on = f.apps.filter((id) => R.isOn(id));
     body.innerHTML = `${legend(M)}${on.length ? `<div class="mb4-grid">${on.map((id) => appCell(id, M)).join('')}</div>` : kit.empty('📁', '이 폴더에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}`;
     menuItems = [{ sec: `📁 ${f.name}` },
-        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', f.name, (t) => { const X = layout(); if (HG.rename(X, fid, t)) saveLayout(X); }) },
-        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = layout(); if (HG.dissolve(X, fid)) { cfg().home = X; saveCfg(); go('home'); } } }];
+        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', f.name, (t) => { const X = shelves(); if (HG.rename(X[sid], fid, t)) saveShelves(X); }) },
+        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = shelves(); if (HG.dissolve(X[sid], fid)) { cfg().home = X; saveCfg(); go('home'); } } }];
     wireGrid(body);
 }
 // 정리: what can be done with one icon (no dragging — a menu)
 function cellMenu(key) {
-    const L = layout(), id = HG.idOf(key), folder = HG.isFolder(key);
+    const all = shelves(), sid = HG.shelfOf(all, key), L = all[sid], id = HG.idOf(key), folder = HG.isFolder(key);
+    if (!L) return;
     const shown = (k) => (String(k).startsWith('f:') ? L.folders[HG.idOf(k)]?.apps.some((x) => R.isOn(x)) : R.isOn(String(k).startsWith('a:') ? HG.idOf(k) : k));
-    const step = (dir) => () => { const X = layout(); if (HG.move(X, key, dir, shown)) saveLayout(X); };
+    const edit = (fn) => () => { const X = shelves(); if (fn(X[sid], X) !== false) saveShelves(X); };
     const inF = folder ? '' : HG.folderOf(L, id);
     const name = folder ? `📁 ${L.folders[id]?.name ?? ''}` : `${meta(id)?.icon ?? ''} ${meta(id)?.name ?? id}`;
-    const items = [{ sec: name }, { icon: '◀', label: '앞으로 한 칸', act: step(-1) }, { icon: '▶', label: '뒤로 한 칸', act: step(1) }];
+    const items = [{ sec: name }, { icon: '◀', label: '앞으로 한 칸', act: edit((X) => HG.move(X, key, -1, shown)) }, { icon: '▶', label: '뒤로 한 칸', act: edit((X) => HG.move(X, key, 1, shown)) }];
     if (folder) items.push(
-        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', L.folders[id]?.name ?? '', (t) => { const X = layout(); if (HG.rename(X, id, t)) saveLayout(X); }) },
-        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = layout(); if (HG.dissolve(X, id)) saveLayout(X); } });
+        { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', L.folders[id]?.name ?? '', (t) => edit((X) => HG.rename(X, id, t))()) },
+        { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: edit((X) => HG.dissolve(X, id)) });
     else {
-        if (inF) items.push({ icon: '📤', label: '폴더에서 꺼내기', act: () => { const X = layout(); if (HG.takeOut(X, id)) saveLayout(X); } });
+        if (inF) items.push({ icon: '📤', label: '폴더에서 꺼내기', act: edit((X) => HG.takeOut(X, id)) });
+        const others = Object.entries(L.folders).filter(([fid]) => fid !== inF);
         items.push({ sec: '폴더에 넣기' },
-            ...Object.entries(L.folders).filter(([fid]) => fid !== inF).map(([fid, f]) => ({ icon: '📁', label: f.name, act: () => { const X = layout(); if (HG.putIn(X, id, fid)) saveLayout(X); } })),
-            { icon: '➕', label: '새 폴더 만들기', act: () => askName('새 폴더 이름', '새 폴더', (t) => { const X = layout(); HG.newFolder(X, id, t); saveLayout(X); }) });
+            ...others.map(([fid, f]) => ({ icon: '📁', label: f.name, act: edit((X) => HG.putIn(X, id, fid)) })),
+            { icon: '➕', label: '새 폴더 만들기', act: () => askName('새 폴더 이름', '새 폴더', (t) => edit((X, A) => { HG.newFolder(X, id, t, HG.freeFolderId(A)); })()) });
     }
+    items.push({ sec: '다른 탭으로 옮기기' }, ...SHELVES.filter((sh) => sh.id !== sid).map((sh) => ({ icon: sh.icon, label: sh.name, act: edit((X, A) => HG.toShelf(A, key, sh.id)) })));
     openMenu(items);
 }
 // a name, typed in the menu box

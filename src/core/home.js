@@ -58,9 +58,9 @@ export function putIn(L, appId, fid) {
     return true;
 }
 // A new folder where the app was, holding that app. -> the folder's id
-export function newFolder(L, appId, name = '새 폴더') {
+export function newFolder(L, appId, name = '새 폴더', id = '') {
     let n = 1; while (L.folders[`my${n}`]) n++;
-    const fid = `my${n}`, from = where(L, appId);
+    const fid = id || `my${n}`, from = where(L, appId);
     L.folders[fid] = { name: String(name).trim().slice(0, 20) || '새 폴더', apps: [] };
     if (from) { L.order.splice(L.order.indexOf(F(from)) + 1, 0, F(fid)); } else { const i = L.order.indexOf(A(appId)); L.order.splice(i < 0 ? L.order.length : i, 0, F(fid)); }
     putIn(L, appId, fid);
@@ -76,3 +76,54 @@ export function dissolve(L, fid) {
     return true;
 }
 export const folderOf = where;
+
+// ── three tabs (상태 · 지시 · 재미), each with its own grid: { <shelfId>: { order, folders } } ──
+// The first arrangement: every shelf's entries on its own tab.
+export function defaultShelves(shelves = []) {
+    const all = {};
+    for (const s of shelves) all[s.id] = defaultLayout([s]);
+    return all;
+}
+// Makes a saved set of tabs whole: each app once across all tabs; an app nobody placed goes to the end of its own tab
+// (homeOf(appId) -> shelf id; an app from outside goes to the last tab).
+export function tidyShelves(saved, shelves = [], known = [], homeOf = () => '') {
+    const ids = shelves.map((s) => s.id), fallback = defaultShelves(shelves), all = {}, seen = new Set(), fseen = new Set();
+    const ok = saved && typeof saved === 'object' && ids.some((id) => Array.isArray(saved[id]?.order));
+    for (const id of ids) {
+        const src = ok ? saved[id] ?? { order: [], folders: {} } : fallback[id];
+        const left = known.filter((a) => !seen.has(a));
+        const L = tidy({ order: (src.order ?? []).filter((k) => !isFolder(k) || !fseen.has(idOf(k))), folders: src.folders ?? {} }, left, { order: [], folders: {} });
+        // tidy() puts every unplaced known app at the end: here only what this tab really listed stays
+        const listed = new Set([...(src.order ?? []).filter((k) => !isFolder(k)).map(idOf), ...Object.values(src.folders ?? {}).flatMap((f) => f.apps ?? [])]);
+        L.order = L.order.filter((k) => isFolder(k) || listed.has(idOf(k)));
+        for (const k of L.order) if (isFolder(k)) { fseen.add(idOf(k)); L.folders[idOf(k)].apps.forEach((a) => seen.add(a)); } else seen.add(idOf(k));
+        all[id] = L;
+    }
+    for (const a of known) if (!seen.has(a)) { const to = ids.includes(homeOf(a)) ? homeOf(a) : ids.at(-1); if (to) all[to].order.push(`a:${a}`); }
+    return all;
+}
+// Which tab holds this app or folder key ('' when none).
+export function shelfOf(all, key) {
+    for (const [sid, L] of Object.entries(all)) {
+        if (L.order.includes(key)) return sid;
+        if (!isFolder(key) && folderOf(L, idOf(key))) return sid;
+    }
+    return '';
+}
+// An icon (an app, or a folder with everything in it) goes to the end of another tab.
+export function toShelf(all, key, to) {
+    const from = shelfOf(all, key);
+    if (!from || !all[to] || from === to) return false;
+    if (isFolder(key)) {
+        const fid = idOf(key);
+        all[to].folders[fid] = all[from].folders[fid]; delete all[from].folders[fid];
+        all[from].order = all[from].order.filter((k) => k !== key);
+    } else {
+        const fid = folderOf(all[from], idOf(key));
+        if (fid) all[from].folders[fid].apps = all[from].folders[fid].apps.filter((x) => x !== idOf(key)); else all[from].order = all[from].order.filter((k) => k !== key);
+    }
+    all[to].order.push(key);
+    return true;
+}
+// A folder id nobody uses on any tab.
+export function freeFolderId(all) { let n = 1; const used = new Set(Object.values(all).flatMap((L) => Object.keys(L.folders))); while (used.has(`my${n}`)) n++; return `my${n}`; }
