@@ -199,7 +199,8 @@ function build() {
     document.addEventListener('mb4:update', () => {
         if (!root.classList.contains('mb4-open')) return;
         clearTimeout(timer);
-        timer = setTimeout(() => { if (!root.contains(document.activeElement) || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) draw(true); }, 150);
+        // the ⋯ menu is open: a background redraw would shut it under the finger — wait until it is closed
+        timer = setTimeout(() => { if (menuOpen()) { pendingDraw = true; return; } if (!root.contains(document.activeElement) || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) draw(true); }, 150);
     });
 }
 // An app that lives inside a shelf entry is always shown on that entry's page (alone, or as one of its inner tabs).
@@ -215,7 +216,9 @@ function back() {
 }
 // ⋯ : what the open app hides (its own extra buttons), then the other parts of the same page
 let menuItems = [], pageParts = [];
-function closeMenu() { $('.mb4-menu').classList.remove('on'); }
+let pendingDraw = false;
+export const menuOpen = () => !!root?.querySelector('.mb4-menu.on');
+function closeMenu() { $('.mb4-menu').classList.remove('on'); if (pendingDraw) { pendingDraw = false; clearTimeout(timer); timer = setTimeout(() => draw(true), 0); } }
 function openMenu() {
     const it = (x, i) => (x.sec != null ? `<div class="mb4-menu-sec">${esc(x.sec)}</div>` : `<button class="mb4-menu-it${x.cur ? ' cur' : ''}" data-mi="${i}" ${x.disabled ? 'disabled' : ''}><i>${x.icon ?? ''}</i><span>${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.off ? '<b class="mb4-dotoff">꺼짐</b>' : x.cur ? '<b class="mb4-dotoff">✓</b>' : ''}</button>`);
     const all = [...menuItems, ...(pageParts.length ? [{ sec: '같은 곳의 다른 기능' }, ...pageParts] : [])];
@@ -231,7 +234,7 @@ function draw(keepScroll = false) {
     const body = $('.mb4-body'), top = body.scrollTop;
     const isApp = view.startsWith('app:'), isPage = view.startsWith('page:');
     const ent = isPage ? entryInfo(entryOf(view.split(':')[1])) : null;
-    backHook = null; menuItems = []; pageParts = []; pageTitle = ''; closeMenu();
+    backHook = null; menuItems = []; pageParts = []; pageTitle = ''; pendingDraw = false; closeMenu();
     const [title, fn] = isPage ? [`${ent?.icon ?? ''} ${ent?.name ?? ''}`, drawPage] : isApp ? [`${meta(view.slice(4))?.icon ?? ''} ${meta(view.slice(4))?.name ?? ''}`, drawApp] : VIEWS[view] ?? VIEWS.home;
     const home = view === 'home' || view === 'ask';
     root.classList.toggle('mb4-at-home', home);

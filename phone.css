@@ -400,7 +400,7 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 /* ⋯ menu: a sheet that drops from the top bar */
 .mb4-menu { position: absolute; z-index: 10; inset: 0; display: none; background: rgba(0, 0, 0, .18); }
 .mb4-menu.on { display: block; }
-.mb4-menu-box { position: absolute; top: 52px; right: 10px; width: min(300px, calc(100% - 20px)); max-height: calc(100% - 70px); overflow-y: auto; padding: 6px 0; border-radius: 14px; background: color-mix(in srgb, var(--card) 70%, var(--bg1)); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 10px 40px rgba(0, 0, 0, .22); }
+.mb4-menu-box { position: absolute; top: 52px; right: 10px; width: min(300px, calc(100% - 20px)); max-height: calc(100% - 70px); overflow-y: auto; padding: 6px 0; border-radius: 14px; background: linear-gradient(var(--card), var(--card)), var(--bg1); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); box-shadow: 0 10px 40px rgba(0, 0, 0, .22); }
 .mb4-left .mb4-menu-box { right: auto; left: 10px; }
 .mb4-menu-sec { padding: 8px 16px 4px; font-size: 12px; color: var(--sub); }
 .mb4-menu-sec + .mb4-menu-sec, .mb4-menu-it + .mb4-menu-sec { border-top: 6px solid var(--fill2); margin-top: 4px; padding-top: 10px; }

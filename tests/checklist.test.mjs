@@ -78,3 +78,10 @@ test('💫 최면 no longer shares 🌀 with 이야기 장치', async () => {
     const icon = (id) => BUILTIN.find((a) => a.id === id).icon;
     assert.notEqual(icon('hypno'), icon('twist'));
 });
+
+test('a background redraw waits while the ⋯ menu is open (it used to shut the menu the moment it opened)', () => {
+    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+    assert.match(PH, /if \(menuOpen\(\)\) \{ pendingDraw = true; return; \}/);
+    assert.match(PH, /function closeMenu\(\) \{[^\n]*if \(pendingDraw\)/);
+    assert.match(CSS, /\.mb4-menu-box \{[^}]*background: linear-gradient\(var\(--card\), var\(--card\)\), var\(--bg1\)/);
+});
