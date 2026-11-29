@@ -122,6 +122,7 @@ test('apps not got from 🛍 마켓 are not on the phone: home and pages list on
     const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
     assert.match(PH, /R\.isOn\(HG\.idOf\(key\)\) \? appCell\(/, 'home draws an app only when it was got');
     assert.match(PH, /const on = f\.apps\.filter\(\(id\) => R\.isOn\(id\)\);\n    if \(!on\.length\) return '';\n/, 'a folder with nothing got is not drawn');
-    assert.match(PH, /class="mb4-cell mb4-cell-market" data-go="market"/);
+    assert.match(PH, /class="mb4-dockbtn" data-go="market"/, 'one door to the market, outside the tabs');
+    assert.doesNotMatch(PH, /mb4-cell-market/, 'the market is not an icon inside every tab');
     assert.doesNotMatch(PH, /mb4-ent-sw" data-stop/, 'no on/off switch on home');
 });
