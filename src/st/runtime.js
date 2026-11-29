@@ -272,6 +272,7 @@ const H = {
     genStart: (type, opts, dry) => {
         if (quiet(type, opts, dry)) return;
         Q.generating = true; Q.genAt = Date.now();
+        kick(6000);   // if this generation never really starts, the queue looks again by itself
         Q.gen = Q.made = String(type || 'normal');
         const last = [...(ctx().chat ?? [])].reverse().find(isReply);
         // the reply is about to be extended: its block comes off first (new text must join the story, not the block)
