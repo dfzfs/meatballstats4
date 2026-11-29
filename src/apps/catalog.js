@@ -1,6 +1,9 @@
 // The shop window: what each built-in app is, in words, and where it sits on the phone. This file is all that is
 // loaded for an app that is off; the app's own module (src/apps/<id>.js) is imported only when it is switched on.
 export const COST = { zero: '토큰 0', low: '조금', tap: '누를 때만' };
+// 「요약 확장이랑 같이 쓰기」: the apps whose records are handed to the memory extension (the date and place, people,
+// ties, promises — the keys in src/core/share.js). Every other app stays Meatball's own. Shown on the home screen.
+export const SHARED = ['scene', 'people', 'bonds', 'todo'];
 
 // needs: [[app, what goes wrong without it]] — shown on the app's page while that app is off (with a 켜기 button)
 export const BUILTIN = [

@@ -74,3 +74,33 @@ test('each version of a reply keeps its own block (swiping back finds it again)'
     m.swipe_id = 0; m.mes = m.swipes[0];
     assert.match(t.E.tailFor(2), /약속/);
 });
+
+test('the home screen marks exactly the apps whose records are handed over', async () => {
+    const { SHARED } = await import(src('apps/catalog.js'));
+    const owners = new Set();
+    for (const id of ['scene', 'people', 'bonds', 'todo', 'wallet', 'look']) {
+        const def = (await import(src(`apps/${id}.js`))).default;
+        if ((def.keys ?? []).some((k) => ['date', 'npc', 'gone', 'role', 'tie', 'promise', 'done'].includes(k.id))) owners.add(id);
+    }
+    assert.deepEqual([...owners].sort(), [...SHARED].sort());
+});
+
+test('「AI에게 가리기」: a hidden app keeps recording, and none of its lines go to the main model', async () => {
+    const t = await world();
+    const before = t.E.note();
+    assert.ok(before.by.scene, 'scene has a line to send');
+    t.cfg.apps.scene = { mute: true };
+    const after = t.E.note();
+    assert.equal(after.by.scene, undefined);
+    assert.doesNotMatch(after.state + after.now, /항구|시장/);
+    assert.equal(t.state('scene').loc, '바닷가 마을 > 시장', 'the record goes on');
+    assert.match(t.E.tailFor(0), /📅 3월 2일/, 'and it is still handed to the memory extension');
+});
+
+test('a loose date ("November") gives way to the counted day; a date that names a day is kept as written', async () => {
+    const t = await world();
+    t.record(4, [['time', '+1d morning'], ['date', 'March'], ['npc', '상인=과일을 파는 사람']]);
+    assert.match(t.E.tailFor(4), /^\[ 📅 3월 3일 · /, 'not "March" alone');
+    t.record(4, [['date', 'March 9, 1702 (Thursday)'], ['npc', '상인=과일을 파는 사람']]);
+    assert.match(t.E.tailFor(4), /^\[ 📅 March 9, 1702 \(Thursday\) · /);
+});
