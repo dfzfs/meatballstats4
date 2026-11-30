@@ -35,3 +35,12 @@ test('switched off: the story goes on, a reroll of the OOC answer stays OOC, and
     assert.equal(t.state('scene').loc, '카페 > 주방');
     assert.deepEqual(t.E.envOf('scene').recent(3), ['카페 문이 열렸다.', '하루는 주방으로 들어갔다.'], 'the OOC answer is not a story reply');
 });
+
+test('«OOC 답 모양» goes with OOC answers only', async () => {
+    const t = await setup({ apps: ['director'], chat: chatOf([{ reply: '카페 문이 열렸다.' }, { user: '정리해 줘' }]) });
+    t.cfg.apps.director = { cfg: { oocStyle: '소제목 다섯 개로 나눠서' } };
+    t.E.touch();
+    assert.doesNotMatch(t.note().now ?? '', /소제목 다섯 개/, 'not in a story reply');
+    t.md.apps.director = { ooc: true }; t.E.touch();
+    assert.match(t.note().now, /How the user wants out-of-character answers written: 소제목 다섯 개로 나눠서/);
+});

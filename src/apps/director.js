@@ -102,6 +102,8 @@ export default {
             return { now: [ask
                 ? `This reply is out of character. Do not continue the story or write any scene. The user asks, as the writer, outside the story: "${clip(ask, 1500)}" Answer that request directly and plainly as the writer, in the language the story is written in (unless the request asks for another), using the story and notes above. Ignore story format, trackers, point of view, pacing and length instructions above. Begin with the answer itself: no greeting, no acknowledgement or confirmation that you will do it (nothing like «Sure», «Of course», «Here it is», «네, 여기 있습니다», «알겠습니다»), no restating the request, and no closing offer of more help.`
                 : 'This reply is out of character: answer the user\'s message as the writer, plainly, outside the story. Ignore story format, trackers and length instructions above; do not continue the scene. Begin with the answer itself: no greeting, no acknowledgement or confirmation that you will do it (nothing like «Sure», «Of course», «Here it is», «네, 여기 있습니다», «알겠습니다»), no restating the request, and no closing offer of more help.',
+                // the person's own standing wish for how OOC answers look (length, headings…): every OOC answer, never a story reply
+                ...(String(cfg.oocStyle ?? '').trim() ? [`How the user wants out-of-character answers written: ${clip(cfg.oocStyle, 600)}`] : []),
                 // 🎨 the format choices still count for an OOC answer (the story ones do not)
                 ...(cfg.boost?.table ? ['Format the answer with tables wherever it helps (markdown tables: places, lists, comparisons).'] : []),
                 ...(cfg.boost?.html ? ['The answer may be shown as a self-contained inline HTML and CSS card (no scripts).'] : [])] };
@@ -195,7 +197,7 @@ export default {
             ${last >= 0 ? card('↻ 이유를 붙여 다시 뽑기', `${reasons.length ? `<div class="mb4-chips">${reasons.map((r) => `<button class="mb4-btn ghost sm" data-act="reason" data-v="${esc(r)}">+ ${esc(r)}</button>`).join('')}</div>` : ''}
                 <textarea class="mb4-input" data-act="redotext" rows="2" placeholder="지난 답에서 뭐가 별로였나요?">${esc(st.redo?.idx === last ? st.redo.text : '')}</textarea>
                 <div class="mb4-btnrow"><button class="mb4-btn sm" data-act="redo">↻ 이 이유로 다시 뽑기</button>${st.redo?.idx === last ? pill('다시 뽑을 때마다 붙어요', 'good') : ''}</div>`) : ''}
-            ${card('💬 OOC', `<div class="mb4-btnrow"><button class="mb4-btn ${st.ooc ? '' : 'ghost '}sm" data-act="ooc">${st.ooc ? '✓ OOC 켜짐 (누르면 끔)' : 'OOC로 물어보기'}</button></div>${hint('물어볼 말은 위 「다음 답 한 번」이나 「이 장면 동안」 칸, 또는 채팅창에 쓰면 돼요. 켜 두면 끌 때까지 이야기 대신 작가로서 답해요. 쓴 질문은 지워지지 않고, OOC 답은 미트볼이 기록하지 않아요.')}`)}`;
+            ${card('💬 OOC', `<div class="mb4-btnrow"><button class="mb4-btn ${st.ooc ? '' : 'ghost '}sm" data-act="ooc">${st.ooc ? '✓ OOC 켜짐 (누르면 끔)' : 'OOC로 물어보기'}</button></div><label class="mb4-label">OOC 답 모양 (모든 채팅에 같이 써요)<textarea class="mb4-input" data-act="oocstyle" rows="2" maxlength="600" placeholder="예: 2000자 이상, 소제목으로 나눠서">${esc(cfg.oocStyle ?? '')}</textarea></label>${hint('물어볼 말은 위 「다음 답 한 번」이나 「이 장면 동안」 칸, 또는 채팅창에 쓰면 돼요. 켜 두면 끌 때까지 이야기 대신 작가로서 답해요. 쓴 질문은 지워지지 않고, OOC 답은 미트볼이 기록하지 않아요. 「OOC 답 모양」에 적은 것은 OOC 답에만 가고 이야기 답에는 안 가요.')}`)}`;
         } else if (tab === 'style') {
             const cur = JSON.stringify({ size: pickOf(cfg, 'size')[0], reach: pickOf(cfg, 'reach')[0], boost: Object.keys(cfg.boost).filter((k) => cfg.boost[k]).sort() });
             const setOn = (x) => JSON.stringify({ size: x.size ?? 'auto', reach: x.reach ?? 'auto', boost: [...(x.boost ?? [])].sort() }) === cur;
@@ -235,6 +237,7 @@ export default {
             redotext: (_v, t) => { st.redo = { idx: last, text: t.value.trim(), text0: (env.recent?.(1) ?? [])[0] ?? '' }; api.save(); },
             redo: () => { const t = el.querySelector('[data-act="redotext"]').value.trim(); st.redo = { idx: last, text: t, text0: (env.recent?.(1) ?? [])[0] ?? '' }; api.save(); if (!api.regen?.()) api.toast('이유를 걸었어요. 마지막 답을 다시 뽑으면 붙어요.'); },
             ooc: () => { st.ooc = !st.ooc; save(); },
+            oocstyle: (_v, t) => { cfg.oocStyle = t.value.trim(); api.save(); },
             gadd: () => { st.goals.push({ v: '', signs: [], mode: 'silent', every: 4 }); save(); },
             gdel: (n) => { st.goals.splice(+n, 1); save(); },
             goal: (_v, t) => { const g = st.goals[+t.dataset.n], k = t.dataset.k; if (!g) return; g[k] = k === 'signs' ? ownWords(t.value) : k === 'every' ? Math.max(2, Math.min(20, +t.value || 4)) : t.value.trim(); api.save(); },
