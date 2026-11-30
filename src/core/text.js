@@ -38,7 +38,15 @@ export const shortId = (prefix, s) => `${prefix}${fnv(String(s ?? '').toLowerCas
 // A reply is identified by what it says, never by its position or swipe number. Swiping back to an old
 // version finds its old record; editing a reply makes it a new one; other tools may reorder the chat freely.
 // (The line Meatball itself hangs on the end of a reply for a memory extension is not part of what the reply says.)
-export const fingerprint = (m) => { const t = body(m?.mes); return `${fnv(String(m?.name ?? ''))}.${fnv(t)}.${t.length}`; };
+// The answer is remembered per message object for as long as its words and name stay the same (hashing a whole chat
+// again for every label and every sum was the slowest thing in a long chat).
+const FP = new WeakMap();
+export const fingerprint = (m) => {
+    if (m && typeof m === 'object') { const c = FP.get(m); if (c && c.mes === m.mes && c.name === m.name) return c.fp; }
+    const t = body(m?.mes), fp = `${fnv(String(m?.name ?? ''))}.${fnv(t)}.${t.length}`;
+    if (m && typeof m === 'object') FP.set(m, { mes: m.mes, name: m.name, fp });
+    return fp;
+};
 
 // Messages that are part of the story. System notices and hidden messages are skipped.
 // A record message Meatball placed for a memory extension (src/core/share.js): never a reply, never read, never counted.

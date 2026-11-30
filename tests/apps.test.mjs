@@ -55,7 +55,7 @@ test('🎬 OOC with the request typed in 「다음 답 한 번」: the request i
     assert.doesNotMatch(now, /Direction for this reply/, 'not sent a second time as a story direction');
 });
 
-test('🎬 OOC with the request in 「이 장면 동안」: it is sent, then emptied so it doesn\'t steer the story; a reroll stays OOC', async () => {
+test('🎬 OOC with the request in 「이 장면 동안」: it is sent and stays in its box, OOC stays on; a reroll stays OOC', async () => {
     const { setup, chatOf } = await import('./harness.mjs');
     const t = await setup({ apps: ['director'], chat: chatOf([{ reply: 'The baker closed the shutters.' }, { user: 'ok' }]) });
     const env = () => t.E.envOf('director'), st = env().store;
@@ -64,8 +64,9 @@ test('🎬 OOC with the request in 「이 장면 동안」: it is sent, then emp
     assert.match(t.note().now, /List the districts of the harbor town/);
     assert.doesNotMatch(t.note().now, /For the current scene/);
     await t.arrive('Districts: …');
-    assert.equal(st.ooc, false);
-    assert.equal(st.scene, '', 'the scene box was the question: emptied');
+    assert.ok(st.ooc, 'OOC stays on until switched off');
+    assert.equal(st.scene, 'List the districts of the harbor town with an emoji each.', 'what was typed stays');
+    st.ooc = false;
     t.setGen('swipe'); t.E.touch(); t.E.refresh();
     assert.match(t.note().now, /List the districts of the harbor town/, 'rerolling the OOC answer asks again');
 });

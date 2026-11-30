@@ -9,7 +9,7 @@ import { BUILTIN } from './catalog.js';
 
 const WHY = { 'key-off': '그 키의 앱이 꺼져 있었음', 'no-quote': '인용이 답에 없음', 'app-refused': '앱이 받지 않음 (형식 · 범위)', form: '형식이 틀림', empty: '값이 비어 있음' };
 const FAIL = { empty: '빈 대답', garbled: '깨진 대답', nokeys: '알아볼 줄이 없음' };
-const SRC = { fill: '한 번에 읽기', gap: '모아 읽기', v3: '3세대에서 옮김', v2: '2세대에서 옮김', v1: '1세대에서 옮김' };
+const SRC = { ooc: 'OOC 답 · 안 읽음', fill: '한 번에 읽기', gap: '모아 읽기', v3: '3세대에서 옮김', v2: '2세대에서 옮김', v1: '1세대에서 옮김' };
 
 // Self-check rows: [{ lv: 'good'|'mid'|'bad', title, sub }] — what the second generation's doctor looked at, for this build.
 // How often the reader got each app wrong: lines it wrote vs lines the person corrected by hand (a hand fix is the

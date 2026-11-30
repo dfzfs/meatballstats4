@@ -48,7 +48,7 @@ export class Engine {
     envOf = (id) => {
         const h = this.host, st = h.store(false), cfg = h.cfg();
         const chat = h.chat();
-        const last = this.lastReply();
+        const { last, lastAny } = this.ends(chat);
         return {
             store: st ? ((st.apps ??= {})[id] ??= {}) : {},
             cfg: ((cfg.apps ??= {})[id] ??= {}).cfg ??= {},
@@ -60,12 +60,15 @@ export class Engine {
             // stand and what day it is — apps keep recording, but leave those lines out of the note
             share: !!cfg.share,
             // the newest reply slot even while it is still empty (a reroll being written): index or -1
-            lastAny: (() => { for (let i = chat.length - 1; i >= 0; i--) { const m = chat[i]; if (isRecord(m)) continue; if (m && !m.is_user && !m.is_system) return i; if (m?.is_user) return -1; } return -1; })(),
+            lastAny,
             // the kind of generation being prepared ('normal', 'swipe', 'regenerate', 'continue', … or '' when none)
             gen: h.gen?.() ?? '',
             // is the newest message the person's own (a reply to it is about to be written)?
             pending: chat.length > 0 && isUserTurn(chat.at(-1)),
-            recent: (n = 3) => chat.filter(isReply).slice(-n).map((m) => cleanText(m.mes)),
+            // the newest story replies (an out-of-character answer set aside by `aside` is not one of them)
+            recent: (n = 3) => chat.filter((m) => isReply(m) && !st?.ev?.[fingerprint(m)]?.aside).slice(-n).map((m) => cleanText(m.mes)),
+            // the newest reply is not part of the story (an out-of-character answer): the reader never reads it
+            aside: (why = 'aside') => this.aside(why),
             lastUser: () => { const m = [...chat].reverse().find(isUserTurn); return m ? cleanText(m.mes) : ''; },
             // read-only copy of another app's ledger state (null when that app is off, or while the ledger is being rebuilt)
             peek: (other) => (this.folding || other === id || !this.reg.has(other) ? null : this.state(other)),
@@ -76,8 +79,17 @@ export class Engine {
         };
     };
 
+    // Where the chat ends: the newest reply and the newest reply slot. Walked once and remembered until the chat's end moves.
+    ends(chat = this.host.chat()) {
+        const m = chat.at(-1), c = this._ends;
+        if (c && c.chat === chat && c.len === chat.length && c.m === m && c.mes === m?.mes && c.sys === m?.is_system) return c;
+        let last = -1, lastAny = -1;
+        for (let i = chat.length - 1; i >= 0; i--) if (isReply(chat[i])) { last = i; break; }
+        for (let i = chat.length - 1; i >= 0; i--) { const x = chat[i]; if (isRecord(x)) continue; if (x && !x.is_user && !x.is_system) { lastAny = i; break; } if (x?.is_user) break; }
+        return (this._ends = { chat, len: chat.length, m, mes: m?.mes, sys: m?.is_system, last, lastAny });
+    }
     // Index of the newest reply in the chat (-1 when there is none).
-    lastReply() { const chat = this.host.chat(); for (let i = chat.length - 1; i >= 0; i--) if (isReply(chat[i])) return i; return -1; }
+    lastReply() { return this.ends().last; }
 
     // ── ledger ──
     states() {
@@ -102,6 +114,17 @@ export class Engine {
         const st = this.host.store(true), fp = fingerprint(this.host.chat()[i]);
         ((st.fix ??= {})[fp] ??= []).push([k, String(v)]);
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
+        return true;
+    }
+    // The newest reply is set aside: it gets an empty record (so the reader passes it by) marked with why.
+    // A record that already holds lines is left alone. «다시 읽기» on that reply still reads it on request.
+    aside(why = 'aside') {
+        const i = this.lastReply(), m = this.host.chat()[i];
+        if (!m) return false;
+        const st = this.host.store(true), fp = fingerprint(m);
+        if ((st.ev ??= {})[fp]?.L?.length) return false;
+        st.ev[fp] = { t: Date.now(), L: [], src: String(why), aside: true };
+        this.touch(); this.host.saveChat();
         return true;
     }
     // Take back every hand-made correction on one reply.
@@ -150,11 +173,11 @@ export class Engine {
     }
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {
-        const out = [];
+        const out = [], envs = {};
         for (const [k, v, q] of [...entry.L, ...entry.fixed]) {
             const app = this.reg.ownerOf(k);
             if (!app?.chip) continue;
-            try { const c = app.chip({ k, v, q: q ?? '' }, this.envOf(app.id)); if (c) out.push({ app: app.id, text: String(c).slice(0, 40) }); } catch (e) { /* optional */ }
+            try { const c = app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))); if (c) out.push({ app: app.id, text: String(c).slice(0, 40) }); } catch (e) { /* optional */ }
         }
         return out;
     }

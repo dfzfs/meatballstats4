@@ -41,18 +41,23 @@ const FUZZY_WORDS = { d: ['a few days', 'several days', 'some days', 'few days',
 const NEXT = ['next day', 'next morning', 'tomorrow', 'following day', '다음 날', '다음날', '이튿날'];
 export const FUZZY_NOM = { d: 2, w: 7, mo: 30, y: 365 };
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const wordRe = (w) => new RegExp(/[a-z]/i.test(w) ? `(^|[^a-z])${esc(w)}(?![a-z])` : esc(w), 'i');
+// (patterns are built once and kept: the ledger reads a time and a date for every reply of the chat, every time it adds up)
+const WORD = new Map();
+const wordRe = (w) => { let r = WORD.get(w); if (!r) { r = new RegExp(/[a-z]/i.test(w) ? `(^|[^a-z])${esc(w)}(?![a-z])` : esc(w), 'i'); WORD.set(w, r); } return r; };
+const partRe = (w, lead) => { const k = `${lead ? 'L' : 'K'}${w}`; let r = WORD.get(k); if (!r) { r = lead ? new RegExp(`(^|[^a-z])${esc(w)}[\\s-]*(?=${MONTHS_RX()})`, 'i') : new RegExp(`^\\s*${esc(w)}`); WORD.set(k, r); } return r; };
+const todRe = (w) => { const k = `T${w}`; let r = WORD.get(k); if (!r) { r = new RegExp(`\\b${w}\\b`); WORD.set(k, r); } return r; };
+const MONTHS_RX = () => (MONTHS_RX.v ??= MON.flat().map(esc).join('|'));
+const MON_LONGEST = () => (MON_LONGEST.v ??= MON.map((ws) => [...ws].sort((a, b) => b.length - a.length)));
 
 // "March 2", "late March, Tuesday", "1월 25일 수요일", "2026-03-02" -> { m, d, wd, y, part, rest } or null
 export function readDate(v) {
     let s = ` ${String(v ?? '').replace(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/, (a, y, m, d) => (+m >= 1 && +m <= 12 ? `${MON[+m - 1][0]} ${+d}, ${y}` : a))} `;
     const o = {}, take = (re) => { const m = s.match(re); if (m) s = s.replace(m[0], ' '); return m; };
     WD.forEach((ws, i) => ws.forEach((w) => { if (o.wd == null && take(wordRe(w))) o.wd = i; }));
-    const months = MON.flat().map(esc).join('|');
-    for (const [part, ws] of Object.entries(PARTS)) for (const w of ws) if (!o.part && /[a-z]/i.test(w) && take(new RegExp(`(^|[^a-z])${esc(w)}[\\s-]*(?=${months})`, 'i'))) o.part = part;
-    MON.forEach((ws, i) => [...ws].sort((a, b) => b.length - a.length).forEach((w) => { if (o.m == null && take(wordRe(w))) o.m = i + 1; }));
+    for (const [part, ws] of Object.entries(PARTS)) for (const w of ws) if (!o.part && /[a-z]/i.test(w) && take(partRe(w, true))) o.part = part;
+    MON_LONGEST().forEach((ws, i) => ws.forEach((w) => { if (o.m == null && take(wordRe(w))) o.m = i + 1; }));
     if (o.m == null) { const m = take(/(\d{1,2})\s*월/); if (m && +m[1] >= 1 && +m[1] <= 12) o.m = +m[1]; }
-    if (o.m != null && !o.part) for (const [part, ws] of Object.entries(PARTS)) for (const w of ws) if (!o.part && !/[a-z]/i.test(w) && take(new RegExp(`^\\s*${esc(w)}`))) o.part = part;
+    if (o.m != null && !o.part) for (const [part, ws] of Object.entries(PARTS)) for (const w of ws) if (!o.part && !/[a-z]/i.test(w) && take(partRe(w, false))) o.part = part;
     for (const re of [/(\d{3,4})\s*년/, /(?:^|[\s,])(\d{4})(?=$|[\s,.)])/]) { const m = o.y == null && take(re); if (m) o.y = +m[1]; }
     if (o.y != null && !fourDigits(o.y)) delete o.y;            // «6년» is not a year we can put on a calendar
     if (o.m != null) for (const re of [/(\d{1,2})\s*일(?!요|째)/, /(?:^|[\s,])(\d{1,2})(?:st|nd|rd|th)?(?=$|[\s,.)])/]) { const m = o.d == null && take(re); if (m && +m[1] >= 1 && +m[1] <= 31) o.d = +m[1]; }
@@ -73,7 +78,7 @@ function readTime(v) {
     s = s.replace(/\+\s*\?\s*([a-z가-힣]*)/gi, (_a, u) => { fuzzy = Object.entries(UNITS).find(([, ws]) => ws.includes(u.toLowerCase()))?.[0] ?? 'd'; return ' '; });
     if (!days && !fuzzy) for (const [u, ws] of Object.entries(FUZZY_WORDS)) for (const w of ws) if (!fuzzy && wordRe(w).test(s)) { fuzzy = u; s = s.replace(wordRe(w), ' '); }
     if (!days && !fuzzy && NEXT.some((w) => wordRe(w).test(s))) days = 1;
-    const t = s.toLowerCase(), tod = TOD.find((x) => new RegExp(`\\b${x}\\b`).test(t)) ?? Object.entries(ALSO).find(([w]) => new RegExp(`\\b${w}\\b`).test(t))?.[1] ?? '';
+    const t = s.toLowerCase(), tod = TOD.find((x) => todRe(x).test(t)) ?? Object.entries(ALSO).find(([w]) => todRe(w).test(t))?.[1] ?? '';
     return { days: Math.min(days, 3650), hrs, fuzzy: !days ? fuzzy : '', tod, date: readDate(s) };
 }
 

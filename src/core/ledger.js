@@ -7,6 +7,9 @@ import { meToUser } from './parse.js';
 // -> { appId: state }
 export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity, each = null }) {
     const S = {};
+    // one env per app for the whole sum (building one walks the chat; nothing in it changes while we add up)
+    const envs = new Map(), make = envOf;
+    envOf = (id) => { let e = envs.get(id); if (e === undefined) { e = make(id); envs.set(id, e); } return e; };
     for (const app of reg.list()) { try { S[app.id] = app.start ? app.start(envOf(app.id)) : {}; } catch (e) { S[app.id] = {}; } }
     const n = Math.min(chat.length, upto);
     for (let i = 0; i < n; i++) {

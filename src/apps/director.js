@@ -100,8 +100,8 @@ export default {
             // the question may be in the chat box, 「다음 답 한 번」 or 「이 장면 동안」: whichever was written goes with the OOC line
             const ask = oocAgain ? st.oocAsk ?? '' : oocAsk(st);
             return { now: [ask
-                ? `This reply is out of character. Do not continue the story or write any scene. The user asks, as the writer, outside the story: "${clip(ask, 1500)}" Answer that request directly and plainly as the writer, in the language the story is written in (unless the request asks for another), using the story and notes above. Ignore story format, trackers, point of view, pacing and length instructions above.`
-                : 'This reply is out of character: answer the user\'s message as the writer, plainly, outside the story. Ignore story format, trackers and length instructions above; do not continue the scene.',
+                ? `This reply is out of character. Do not continue the story or write any scene. The user asks, as the writer, outside the story: "${clip(ask, 1500)}" Answer that request directly and plainly as the writer, in the language the story is written in (unless the request asks for another), using the story and notes above. Ignore story format, trackers, point of view, pacing and length instructions above. Begin with the answer itself: no greeting, no acknowledgement or confirmation that you will do it (nothing like «Sure», «Of course», «Here it is», «네, 여기 있습니다», «알겠습니다»), no restating the request, and no closing offer of more help.`
+                : 'This reply is out of character: answer the user\'s message as the writer, plainly, outside the story. Ignore story format, trackers and length instructions above; do not continue the scene. Begin with the answer itself: no greeting, no acknowledgement or confirmation that you will do it (nothing like «Sure», «Of course», «Here it is», «네, 여기 있습니다», «알겠습니다»), no restating the request, and no closing offer of more help.',
                 // 🎨 the format choices still count for an OOC answer (the story ones do not)
                 ...(cfg.boost?.table ? ['Format the answer with tables wherever it helps (markdown tables: places, lists, comparisons).'] : []),
                 ...(cfg.boost?.html ? ['The answer may be shown as a self-contained inline HTML and CSS card (no scripts).'] : [])] };
@@ -137,13 +137,15 @@ export default {
     onReply(env) {
         const st = env.store, last = env.last ?? 0, reroll = env.gen === 'swipe' || env.gen === 'regenerate';
         let ch = false;
-        // the OOC answer arrived: its question is spent (a scene box used as the question is emptied, so it doesn't steer the story)
-        if (st.ooc === 'once') {
+        // 💬 OOC stays on until the person switches it off, and what they typed stays in its box. The answer is not story:
+        // it is set aside (the reader never reads it), and a reroll of it is answered out of character again.
+        if (st.ooc) {
             st.oocAsk = oocAsk(st); st.oocAt = last;
-            if (!st.once && st.scene) { st.scene = ''; delete st.sceneAt; }
-            if (st.once) { st.once = ''; delete st.onceLast; }
-            st.ooc = false; ch = true;
-        } else if (!reroll && st.oocAt != null && last > st.oocAt) { delete st.oocAt; delete st.oocAsk; ch = true; }
+            env.aside?.('ooc');
+            return true;
+        }
+        if (reroll && st.oocAt != null && st.oocAt === last) { env.aside?.('ooc'); }
+        else if (!reroll && st.oocAt != null && last > st.oocAt) { delete st.oocAt; delete st.oocAsk; ch = true; }
         if (st.once) { st.onceLast = st.once; st.once = ''; ch = true; } else if (!reroll && st.onceLast) { delete st.onceLast; ch = true; }
         if (st.scene && st.sceneAt == null) { st.sceneAt = last; ch = true; }
         if (st.redo && !reroll) { delete st.redo; ch = true; }
@@ -193,7 +195,7 @@ export default {
             ${last >= 0 ? card('↻ 이유를 붙여 다시 뽑기', `${reasons.length ? `<div class="mb4-chips">${reasons.map((r) => `<button class="mb4-btn ghost sm" data-act="reason" data-v="${esc(r)}">+ ${esc(r)}</button>`).join('')}</div>` : ''}
                 <textarea class="mb4-input" data-act="redotext" rows="2" placeholder="지난 답에서 뭐가 별로였나요?">${esc(st.redo?.idx === last ? st.redo.text : '')}</textarea>
                 <div class="mb4-btnrow"><button class="mb4-btn sm" data-act="redo">↻ 이 이유로 다시 뽑기</button>${st.redo?.idx === last ? pill('다시 뽑을 때마다 붙어요', 'good') : ''}</div>`) : ''}
-            ${card('💬 OOC', `<div class="mb4-btnrow"><button class="mb4-btn ${st.ooc ? '' : 'ghost '}sm" data-act="ooc">${st.ooc ? '✓ 다음 답은 OOC로 (누르면 취소)' : '다음 답은 OOC로 물어보기'}</button></div>${hint('물어볼 말은 위 「다음 답 한 번」이나 「이 장면 동안」 칸, 또는 채팅창에 쓰면 돼요. 켜 두면 이야기 대신 작가로서 답하고, 쓴 질문은 그 답에서 다 써요.')}`)}`;
+            ${card('💬 OOC', `<div class="mb4-btnrow"><button class="mb4-btn ${st.ooc ? '' : 'ghost '}sm" data-act="ooc">${st.ooc ? '✓ OOC 켜짐 (누르면 끔)' : 'OOC로 물어보기'}</button></div>${hint('물어볼 말은 위 「다음 답 한 번」이나 「이 장면 동안」 칸, 또는 채팅창에 쓰면 돼요. 켜 두면 끌 때까지 이야기 대신 작가로서 답해요. 쓴 질문은 지워지지 않고, OOC 답은 미트볼이 기록하지 않아요.')}`)}`;
         } else if (tab === 'style') {
             const cur = JSON.stringify({ size: pickOf(cfg, 'size')[0], reach: pickOf(cfg, 'reach')[0], boost: Object.keys(cfg.boost).filter((k) => cfg.boost[k]).sort() });
             const setOn = (x) => JSON.stringify({ size: x.size ?? 'auto', reach: x.reach ?? 'auto', boost: [...(x.boost ?? [])].sort() }) === cur;
@@ -232,7 +234,7 @@ export default {
             reason: (r) => { const t = el.querySelector('[data-act="redotext"]'); t.value = [t.value.trim(), r].filter(Boolean).join(', '); st.redo = { idx: last, text: t.value, text0: (env.recent?.(1) ?? [])[0] ?? '' }; api.save(); },
             redotext: (_v, t) => { st.redo = { idx: last, text: t.value.trim(), text0: (env.recent?.(1) ?? [])[0] ?? '' }; api.save(); },
             redo: () => { const t = el.querySelector('[data-act="redotext"]').value.trim(); st.redo = { idx: last, text: t, text0: (env.recent?.(1) ?? [])[0] ?? '' }; api.save(); if (!api.regen?.()) api.toast('이유를 걸었어요. 마지막 답을 다시 뽑으면 붙어요.'); },
-            ooc: () => { st.ooc = st.ooc ? false : 'once'; save(); },
+            ooc: () => { st.ooc = !st.ooc; save(); },
             gadd: () => { st.goals.push({ v: '', signs: [], mode: 'silent', every: 4 }); save(); },
             gdel: (n) => { st.goals.splice(+n, 1); save(); },
             goal: (_v, t) => { const g = st.goals[+t.dataset.n], k = t.dataset.k; if (!g) return; g[k] = k === 'signs' ? ownWords(t.value) : k === 'every' ? Math.max(2, Math.min(20, +t.value || 4)) : t.value.trim(); api.save(); },
