@@ -69,7 +69,15 @@ export default {
     rules: (env) => [`cash, got and lost are only about ${env.user || 'the user character'}'s own money and belongings. Numbers only when the text gives them.`],
     // items stay a list of names (older saves and other apps read it so); counts and givers sit beside it
     start: (env) => ({ cash: Number(env.store.startCash) || 0, items: [...(env.store.startItems ?? [])], qty: {}, gift: {}, log: [], short: [], clock: newClock() }),
-    check: ({ k, v }) => (k === 'cash' ? !!num(v) : v.length <= 80),
+    // money coming in (or a stated total) twenty times what there was: kept aside until the person confirms
+    check({ k, v }, env) {
+        if (k !== 'cash') return v.length <= 80;
+        const x = num(v);
+        if (!x) return false;
+        const had = Number(env?.state?.cash);
+        if (had > 0 && ((x.sign === '+' && x.n >= had * 20) || (x.sign === '=' && Math.abs(x.n - had) >= had * 20))) return 'hold';
+        return true;
+    },
     reduce(S, { k, v, i, watched }, env) {
         if (watched) { if (k === 'time' || k === 'date') tick(S.clock, k, v, i); return; }
         if (k === 'cash') {

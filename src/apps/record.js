@@ -98,6 +98,7 @@ export default {
                     ${(e.D ?? []).map((d) => `<div class="mb4-rec-drop"><s>${esc(d[0])}</s> — ${esc(WHY[d[1]] ?? d[1])}</div>`).join('')}
                     ${e.ks ? `<p class="mb4-hint">그때 듣던 키: ${esc(e.ks.split(',').join(' · '))}</p>` : ''}
                 </details>` : ''}
+                ${(e.H ?? []).map((l, n) => `<div class="mb4-rec-drop">❓ 크게 뛰어서 기다리는 줄: <b>${esc(`${l[0]}: ${l[1]}`)}</b> <button class="mb4-btn sm" data-act="yes" data-v="${e.i}|${n}">맞아요</button> <button class="mb4-btn ghost sm" data-act="no" data-v="${e.i}|${n}">아니에요</button></div>`).join('')}
                 ${e.fixed.length ? `<div class="mb4-rec-drop">✋ 손으로 고침: ${e.fixed.map((l) => esc(`${l[0]}: ${l[1]}`)).join(' · ')}</div>` : ''}
                 <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="again" data-v="${e.i}">🔄 다시 읽기</button>${e.fixed.length ? `<button class="mb4-btn ghost sm" data-act="unfix" data-v="${e.i}">손으로 고친 것 ${e.fixed.length}개 되돌리기</button>` : ''}</div>`); }).join('')}
             ${hint('다시 읽기는 AI를 1번 불러요. 최근 40개까지 보여 줘요.')}`
@@ -115,6 +116,8 @@ export default {
             only: (v) => { api.store._app = v; api.redraw(); },
             again: async (i, b) => { b.disabled = true; b.textContent = '읽는 중…'; await api.core.reread(+i); api.redraw(); },
             unfix: (i) => { api.core.unfix(+i); api.redraw(); },
+            yes: (v) => { const [i, n] = v.split('|').map(Number), l = all.find((e) => e.i === i)?.H?.[n]; if (l) api.core.settle?.(i, l[0], l[1], true); api.redraw(); },
+            no: (v) => { const [i, n] = v.split('|').map(Number), l = all.find((e) => e.i === i)?.H?.[n]; if (l) api.core.settle?.(i, l[0], l[1], false); api.redraw(); },
             copy: async () => {
                 const t = report(st, all, chat, api.core.chips, api.facts());
                 const box = el.querySelector('[data-f="rep"]');

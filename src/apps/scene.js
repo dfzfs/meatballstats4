@@ -31,7 +31,16 @@ export default {
         '"with" = only people physically present at the end; vague time passed = +?d, never an invented number.',
     ],
     start: () => ({ ...newClock(), gist: '', gists: [], near: {}, mood: '', loc: '', with: [], weather: '', trail: [] }),
-    check: ({ k, v }) => (k === 'loc' || k === 'date' || k === 'weather' ? v.length <= 120 : true),
+    // a month or more gone in one reply, with no word in the text that says so: kept aside until the person confirms
+    check({ k, v }, env) {
+        if (k === 'loc' || k === 'date' || k === 'weather') return v.length <= 120;
+        if (k === 'time' && typeof env?.text === 'string' && env.text) {
+            let days = 0;
+            for (const m of String(v).matchAll(/\+\s*(\d+)\s*(d|w|mo|y)[a-z]*/gi)) days += +m[1] * { d: 1, w: 7, mo: 30, y: 365 }[m[2].toLowerCase()];
+            if (days >= 30 && !/month|year|season|decade|weeks|달|개월|년|해가|계절|몇 주|주일|오랜|세월/i.test(env.text)) return 'hold';
+        }
+        return true;
+    },
     reduce(S, { k, v, i }) {
         if (k === 'near') { const m = String(v).match(/^(.+?)\s*[—–-]\s*(.+)$/); if (m) (S.near ??= {})[clip(m[1].trim(), 60)] = clip(m[2].trim(), 80); return; }
         if (k === 'mood') { S.mood = clip(v, 60); return; }

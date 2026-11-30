@@ -30,6 +30,8 @@
 .mb4-msg .mb4-mc-x { display: none; }
 .mb4-msg.mb4-msg-open .mb4-mc-x { display: inline-flex; }
 .mb4-msg.mb4-msg-open .mb4-mc-more { display: none; }
+.mb4-mc-hold { background: rgba(255, 236, 170, .95); border-color: rgba(200, 150, 30, .55); border-style: dashed; font-weight: 600; }
+html.mb4-night .mb4-mc-hold { background: #5a4a1e; border-color: rgba(255, 210, 100, .5); }
 .mb4-mc-warn { background: rgba(255, 224, 170, .95); border-color: rgba(200, 140, 30, .4); }
 
 .mb4-mc[role="button"]:hover { background: color-mix(in srgb, var(--mb4-a, #e2725b) 22%, #fff); }

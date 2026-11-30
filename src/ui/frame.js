@@ -46,7 +46,7 @@ function labels() {
         const entry = byIndex.get(Number(mes.getAttribute('mesid')));
         let box = mes.querySelector(':scope .mb4-msg');
         const chips = entry ? E.chips(entry) : [];
-        const html = chips.map((c, n) => `<span class="mb4-mc${chips.length > 5 && n >= 4 ? ' mb4-mc-x' : ''}" role="button" data-n="${n}">${esc(c.text)}</span>`).join('') + (chips.length > 5 ? `<span class="mb4-mc mb4-mc-more" role="button">+${chips.length - 4}</span>` : '') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
+        const html = chips.map((c, n) => `<span class="mb4-mc${c.hold ? ' mb4-mc-hold' : ''}${chips.length > 5 && n >= 4 && !c.hold ? ' mb4-mc-x' : ''}" role="button" data-n="${n}">${esc(c.text)}</span>`).join('') + (chips.length > 5 ? `<span class="mb4-mc mb4-mc-more" role="button">+${chips.length - 4}</span>` : '') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
         if (!html) { box?.remove(); continue; }
         if (!box) {
             const host = mes.querySelector('.mes_block') ?? mes;
@@ -74,7 +74,9 @@ function pop(anchor, i, n) {
     const c = n >= 0 ? E.chips(entry)[n] : null;
     const el = document.createElement('div');
     el.id = 'mb4-pop'; el.className = 'mb4-pop'; el.setAttribute('role', 'menu');
-    el.innerHTML = `${c ? `<div class="mb4-pop-h"><b>${esc(c.text)}</b><small>${c.fixed ? '손으로 고친 줄' : '이 답에서 읽은 줄'}</small></div>
+    el.innerHTML = `${c?.hold ? `<div class="mb4-pop-h"><b>${esc(c.text)}</b><small>값이 크게 뛰어서 아직 세지 않았어요. 맞나요?</small></div>
+        <button data-p="yes">✔ 맞아요, 세 주세요</button>
+        <button data-p="no">✕ 아니에요, 버려요</button>` : c ? `<div class="mb4-pop-h"><b>${esc(c.text)}</b><small>${c.fixed ? '손으로 고친 줄' : '이 답에서 읽은 줄'}</small></div>
         <button data-p="cut">✂ 이 줄 빼기</button>
         <button data-p="edit">✏️ 값 고치기</button>
         <div class="mb4-pop-ed" hidden><input value="${esc(c.v)}" maxlength="300" aria-label="새 값"><button data-p="save">저장</button><small>모양은 그대로 두고 내용만 바꿔 주세요.</small></div>` : `<div class="mb4-pop-h"><b>#${i} 답</b><small>${entry.fail ? '읽지 못한 답' : '이 답의 기록'}</small></div>`}
@@ -90,6 +92,7 @@ function pop(anchor, i, n) {
         const b = e.target.closest('[data-p]'); if (!b) return;
         const what = b.dataset.p;
         if (what === 'edit') { const ed = el.querySelector('.mb4-pop-ed'); ed.hidden = !ed.hidden; if (!ed.hidden) ed.querySelector('input').focus(); return; }
+        if ((what === 'yes' || what === 'no') && c) { E.settle(i, c.k, c.v, what === 'yes'); closePop(); return; }
         if (what === 'cut' && c) { c.fixed ? E.unfix(i, c.k, c.v) : E.cut(i, c.k, c.v); closePop(); return; }
         if (what === 'save' && c) {
             const to = el.querySelector('.mb4-pop-ed input').value.trim();

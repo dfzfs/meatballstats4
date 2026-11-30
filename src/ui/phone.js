@@ -539,7 +539,7 @@ function mountApp(body, id) {
         // make a new version of the last reply (as the reroll arrow would); false when there is none to press
         regen: () => { const b = document.querySelector('#chat .last_mes .swipe_right'); if (b) { b.click(); return true; } try { ctx().executeSlashCommandsWithOptions?.('/regenerate'); return true; } catch (e) { return false; } },
         say: (text) => { const box = document.getElementById('send_textarea'); if (!box) return false; box.value = box.value ? `${box.value} ${text}` : text; box.dispatchEvent(new Event('input', { bubbles: true })); box.focus(); return true; },
-        core: { log: () => E.log(), chips: (e) => E.chips(e), reread: (i) => E.reread(i), unfix: (i, k, v) => E.unfix(i, k, v), chat: () => E.host.chat(),
+        core: { log: () => E.log(), chips: (e) => E.chips(e), reread: (i) => E.reread(i), unfix: (i, k, v) => E.unfix(i, k, v), settle: (i, k, v, yes) => E.settle(i, k, v, yes), chat: () => E.host.chat(),
             // a read-only summary for self-check and reports (no secrets: the reader's prompt is not included)
             status: () => ({ ...E.stats, lastPrompt: undefined, lastAnswer: undefined, promptChars: E.stats.lastPrompt?.length ?? 0, apps: E.reg.list().map((a) => a.id), keys: E.reg.keys().map((k) => k.id), paused: E.paused(), unread: E.unreadCount(), version: VERSION, gen: '',
                 // note lines another app held back or changed on the way out (shown in the self-check)

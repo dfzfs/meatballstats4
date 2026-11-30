@@ -52,8 +52,11 @@ export function brokenKind(answer) {
 // Parsed lines -> kept records. A line survives only if its key is active, its quote (when required)
 // is really in the text, and the owning app accepts it.
 // `reply` (optional): the reply's own words without the person's message, for apps that must tell the two apart.
-export function validate(parsed, { reg, text, reply = null, envOf = () => ({}) }) {
-    const kept = [], dropped = [...parsed.dropped];
+// An app's check may also answer 'hold': the line is plausible but too big to take on trust (a month gone in one
+// reply, twenty times the money). It is kept aside (`held`) until the person says yes or no; nothing is counted meanwhile.
+// `states` (optional): the ledger before this reply — a check sees its own app's state as env.state.
+export function validate(parsed, { reg, text, reply = null, envOf = () => ({}), states = null }) {
+    const kept = [], dropped = [...parsed.dropped], held = [];
     for (const ln of parsed.lines) {
         const app = reg.ownerOf(ln.k);
         try { ln.v = meToUser(ln.k, ln.v, envOf(reg.ownerOf(ln.k)?.id)?.user ?? ''); } catch (e) { /* keep as written */ }
@@ -62,12 +65,12 @@ export function validate(parsed, { reg, text, reply = null, envOf = () => ({}) }
         if (!app) { dropped.push({ raw, why: 'key-off', ...(ln.n != null ? { n: ln.n } : {}) }); continue; }
         const kd = app.keys.find((k) => k.id === ln.k);
         if (kd.quote && !quoteOk(ln.q, text)) { dropped.push({ raw, why: 'no-quote', ...(ln.n != null ? { n: ln.n } : {}) }); continue; }
-        let ok = true;
-        try { if (app.check) ok = app.check({ k: ln.k, v: ln.v, q: ln.q }, { ...envOf(app.id), text, ...(reply != null ? { reply } : {}) }) !== false; } catch (e) { ok = false; }
+        let ok = true, hold = false;
+        try { if (app.check) { const r = app.check({ k: ln.k, v: ln.v, q: ln.q }, { ...envOf(app.id), text, ...(reply != null ? { reply } : {}), ...(states ? { state: states[app.id] } : {}) }); ok = r !== false; hold = r === 'hold'; } } catch (e) { ok = false; }
         if (!ok) { dropped.push({ raw, why: 'app-refused', ...(ln.n != null ? { n: ln.n } : {}) }); continue; }
         const rec = ln.q ? [ln.k, ln.v, ln.q] : [ln.k, ln.v];
         if (ln.n != null) rec.n = ln.n;
-        kept.push(rec);
+        (hold ? held : kept).push(rec);
     }
-    return { kept, dropped };
+    return { kept, dropped, held };
 }

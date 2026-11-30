@@ -152,6 +152,18 @@ export class Engine {
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
         return true;
     }
+    // A line that was kept aside (too big to take on trust) is answered: yes = it counts from now on, no = it is thrown away.
+    settle(i, k, v, yes) {
+        const st = this.host.store(false), m = this.host.chat()[i];
+        const rec = m && st?.ev?.[fingerprint(m)];
+        const at = rec?.H?.findIndex((l) => l[0] === k && String(l[1]) === String(v)) ?? -1;
+        if (at < 0) return false;
+        const [line] = rec.H.splice(at, 1);
+        if (!rec.H.length) delete rec.H;
+        if (yes) rec.L = [...(rec.L ?? []), line];
+        this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
+        return true;
+    }
     // One recorded line of reply i gets another value: the old line goes (a reader's line is cut, a hand-made one is
     // taken back) and the new one is added as a hand-made correction on that reply. false = the app refused the value.
     amend(i, k, v, to, fixed = false) {
@@ -167,7 +179,7 @@ export class Engine {
         this.host.chat().forEach((m, i) => {
             if (!isReply(m)) return;
             const fp = fingerprint(m), rec = st?.ev?.[fp];
-            out.push({ i, fp, read: !!rec, L: rec?.L ?? [], fixed: st?.fix?.[fp] ?? [], fail: rec?.fail ?? '', D: rec?.D ?? [], ks: rec?.ks ?? '', src: rec?.src ?? '', cont: !!rec?.cont });
+            out.push({ i, fp, read: !!rec, L: rec?.L ?? [], H: rec?.H ?? [], fixed: st?.fix?.[fp] ?? [], fail: rec?.fail ?? '', D: rec?.D ?? [], ks: rec?.ks ?? '', src: rec?.src ?? '', cont: !!rec?.cont });
         });
         return out;
     }
@@ -198,6 +210,13 @@ export class Engine {
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {
         const out = [], envs = {};
+        // lines waiting for a yes or no come first, marked ❓
+        for (const [k, v, q] of entry.H ?? []) {
+            const app = this.reg.ownerOf(k);
+            let c = '';
+            try { c = app?.chip ? String(app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))) ?? '') : ''; } catch (e) { c = ''; }
+            out.push({ app: app?.id ?? '', text: `❓ ${c || `${k}: ${v}`}`.slice(0, 44), k, v: String(v), hold: true });
+        }
         let n = -1;
         for (const [k, v, q] of [...entry.L, ...entry.fixed]) {
             n++;
@@ -270,9 +289,9 @@ export class Engine {
                     continue;
                 }
                 const text = [job.user, job.reply].join('\n');
-                const { kept, dropped } = validate(parseAnswer(answer), { reg: this.reg, text, reply: job.reply, envOf: this.envOf });
+                const { kept, dropped, held } = validate(parseAnswer(answer), { reg: this.reg, text, reply: job.reply, envOf: this.envOf, states });
                 // a reply that was extended ("continue"): the new lines join what was already recorded for its first part
-                st.ev[job.fp] = { t: Date.now(), L: job.merge ? [...(st.ev[job.fp]?.L ?? []), ...kept] : kept, ks, ...(dropped.length ? { D: dropNote(dropped) } : {}) };
+                st.ev[job.fp] = { t: Date.now(), L: job.merge ? [...(st.ev[job.fp]?.L ?? []), ...kept] : kept, ks, ...(dropped.length ? { D: dropNote(dropped) } : {}), ...(held.length ? { H: held.map((l) => [...l]) } : {}) };
                 this.stats.kept += kept.length; this.stats.dropped += dropped.length; this.stats.lastDropped = dropped.slice(0, 12);
                 this.stats.status = 'ok';
             }
@@ -340,12 +359,13 @@ export class Engine {
                 if (threw) break;                                            // the connection failed: these replies stay unread and are tried again later
                 const broken = brokenKind(answer);
                 const text = jobs.map((j) => `${j.user}\n${j.reply}`).join('\n');
-                const { kept, dropped } = broken ? { kept: [], dropped: [] } : validate(parseAnswer(answer), { reg: this.reg, text, reply: jobs.map((j) => j.reply).join('\n'), envOf: this.envOf });
+                const { kept, dropped, held } = broken ? { kept: [], dropped: [], held: [] } : validate(parseAnswer(answer), { reg: this.reg, text, reply: jobs.map((j) => j.reply).join('\n'), envOf: this.envOf, states });
                 for (const j of jobs) {
                     // a line without a number can only belong to a call that read one reply
                     const L = kept.filter((l) => (l.n == null ? jobs.length === 1 : l.n === j.i)).map((l) => [...l]);
                     const D = dropped.filter((d) => (d.n == null ? jobs.length === 1 : d.n === j.i));
-                    st.ev[j.fp] = broken ? { t: Date.now(), L: [], fail: broken } : { t: Date.now(), L, ks, src, ...(D.length ? { D: dropNote(D) } : {}) };
+                    const H = held.filter((l) => (l.n == null ? jobs.length === 1 : l.n === j.i)).map((l) => [...l]);
+                    st.ev[j.fp] = broken ? { t: Date.now(), L: [], fail: broken } : { t: Date.now(), L, ks, src, ...(D.length ? { D: dropNote(D) } : {}), ...(H.length ? { H } : {}) };
                 }
                 this.stats.kept += kept.length; this.stats.dropped += dropped.length; this.stats.lastDropped = dropped.slice(0, 12);
                 this.stats.status = broken ? `unusable answer (${broken})` : 'ok';

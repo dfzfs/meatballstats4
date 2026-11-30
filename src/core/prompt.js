@@ -32,17 +32,23 @@ export function buildClassifierPrompt({ reg, states = {}, envOf = () => ({}), re
         try { for (const l of app.stateLines?.(states[app.id], envOf(app.id)) ?? []) if (l) state.push(String(l)); } catch (e) { /* an app's state line is optional */ }
         try { for (const r of (typeof app.rules === 'function' ? app.rules(envOf(app.id)) : app.rules) ?? []) rules.push(String(r)); } catch (e) { /* an app's extra rules are optional */ }
     }
-    for (const k of keys) for (const r of keyRules(k, envOf(k.app))) if (!rules.includes(r)) rules.push(r);
+    for (const k of [...keys.filter((x) => typeof x.when !== 'function'), ...keys.filter((x) => typeof x.when === 'function')]) for (const r of keyRules(k, envOf(k.app))) if (!rules.includes(r)) rules.push(r);
     const one = (u, r) => [u ? `<user>\n${cleanText(u)}\n</user>` : '', cleanText(r)].filter(Boolean).join('\n\n');
     const many = Array.isArray(jobs) && jobs.length > 1;
     const text = many ? jobs.map((j) => `«#${j.i}»\n${one(j.user, j.reply)}`).join('\n\n') : one(jobs?.[0]?.user ?? user, jobs?.[0]?.reply ?? reply);
     if (many) rules.push(`[NEW TEXT] holds ${jobs.length} replies in story order, each under its number «#n». Start every line with the number of the reply it comes from: #${jobs[0].i} key: value. Report each reply separately, in order; [CURRENT STATE] is the state before the first of them.`);
+    // Order (4.11): what stays the same from reply to reply comes first — the role, the rules, the keys that are always
+    // asked — and what changes every time comes last (the keys asked only now, the state, the new text). A connection
+    // that remembers the start of a prompt (prompt caching) then pays for the changing tail only. The output form is
+    // said once more at the very end, where a small model looks last.
+    const steady = keys.filter((k) => typeof k.when !== 'function'), due = keys.filter((k) => typeof k.when === 'function');
+    const line = (k) => `${k.line}${k.quote ? '   (quote)' : ''}`;
     return [
         '[ROLE]\nYou are a story clerk. From [NEW TEXT], write what changed in the current state, and what the state is still missing.',
+        `[RULES]\n${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
+        `[KEYS] one per line\n${[...steady, ...due].map(line).join('\n')}`,
         `[CURRENT STATE]\n${state.length ? state.join('\n') : '(nothing recorded yet)'}`,
         `[NEW TEXT]\n${text}`,
-        `[RULES]\n${rules.map((r, i) => `${i + 1}. ${r}`).join('\n')}`,
-        `[KEYS] one per line\n${keys.map((k) => `${k.line}${k.quote ? '   (quote)' : ''}`).join('\n')}`,
-        many ? `[OUTPUT]\n<mb>\n#${jobs[0].i} key: value\n</mb>` : '[OUTPUT]\n<mb>\nkey: value\n</mb>',
+        many ? `[OUTPUT] only lines of the keys under [KEYS], nothing else\n<mb>\n#${jobs[0].i} key: value\n</mb>` : '[OUTPUT] only lines of the keys under [KEYS], nothing else\n<mb>\nkey: value\n</mb>',
     ].join('\n\n');
 }
