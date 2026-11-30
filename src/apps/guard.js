@@ -18,9 +18,9 @@ export default {
     desc: 'AI 답이 적어 둔 것과 어긋나면(없는 사람이 말함, 벗은 옷을 입고 있음, 없는 돈을 씀) 잡아내고, 다음 답에서 조용히 바로잡게 해요.',
     keys: [{
         id: 'slip', quote: true,
-        line: 'slip: what the NEW reply gets wrong against [CURRENT STATE], in a few words (who or what, and how it should be)',
+        line: 'slip: a continuity error — the NEW reply writes something as if it had always been so, against [CURRENT STATE] (who or what, and what the state says)',
         rules: [
-            '"slip" only when the reply itself plainly contradicts a fact in [CURRENT STATE] without telling how it changed: someone not present speaks or acts as if there, clothes or a wound recorded one way are another way, money or a thing that is not there is used, a wrong day, time of day or place. A change the text tells (they walk somewhere, change clothes, time passes, someone arrives) is NOT a slip — record it with its own key. Never from <user>. When in doubt, no slip line. One line per slip, two at most.',
+            'Continuity check, before any other line: for the time of day, the place, who is present, clothes, wounds, money and belongings, compare the reply with [CURRENT STATE]. If the reply TELLS the change happening (someone arrives or leaves, hours pass, they walk somewhere, change clothes, pay), record the change with its own key as usual. If the reply simply writes it another way as though it had been so all along (it is night in the state and the reply has midday sun with no time passing; someone not present has "been sitting there"; clothes recorded one way are described another way with no change of clothes), that is a continuity error: write one slip line for it with a quote, and do NOT record that contradicting value with its own key. Never from <user>. When unsure whether the change was told, no slip. Three slip lines at most.',
         ],
     }],
     start: () => ({ slips: [] }),
