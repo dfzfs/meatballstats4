@@ -142,6 +142,25 @@ export class Engine {
         else if (st.fix[fp]) { st.fix[fp] = st.fix[fp].filter(([a, b]) => !(a === k && (v == null || b === v))); if (!st.fix[fp].length) delete st.fix[fp]; }
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
     }
+    // One line the reader wrote for reply i is taken out by hand (it was read wrong). -> was it there?
+    cut(i, k, v) {
+        const st = this.host.store(false), m = this.host.chat()[i];
+        const rec = m && st?.ev?.[fingerprint(m)];
+        const at = rec?.L?.findIndex((l) => l[0] === k && String(l[1]) === String(v)) ?? -1;
+        if (at < 0) return false;
+        rec.L = rec.L.filter((_l, n) => n !== at);
+        this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
+        return true;
+    }
+    // One recorded line of reply i gets another value: the old line goes (a reader's line is cut, a hand-made one is
+    // taken back) and the new one is added as a hand-made correction on that reply. false = the app refused the value.
+    amend(i, k, v, to, fixed = false) {
+        const app = this.reg.ownerOf(k);
+        if (!app || !isReply(this.host.chat()[i])) return false;
+        try { if (app.check && app.check({ k, v: String(to), q: '' }, { ...this.envOf(app.id), text: '' }) === false) return false; } catch (e) { return false; }
+        if (fixed) this.unfix(i, k, v); else this.cut(i, k, v);
+        return this.fix(k, to, i);
+    }
     // What was recorded for each reply still in the chat, oldest first: [{ i, fp, L, fixed, fail, D (dropped: [raw, why]), ks, src, cont }]
     log() {
         const st = this.host.store(false), out = [];
@@ -179,10 +198,12 @@ export class Engine {
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {
         const out = [], envs = {};
+        let n = -1;
         for (const [k, v, q] of [...entry.L, ...entry.fixed]) {
+            n++;
             const app = this.reg.ownerOf(k);
             if (!app?.chip) continue;
-            try { const c = app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))); if (c) out.push({ app: app.id, text: String(c).slice(0, 40) }); } catch (e) { /* optional */ }
+            try { const c = app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))); if (c) out.push({ app: app.id, text: String(c).slice(0, 40), k, v: String(v), fixed: n >= entry.L.length }); } catch (e) { /* optional */ }
         }
         return out;
     }

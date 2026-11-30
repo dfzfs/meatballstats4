@@ -38,6 +38,10 @@ export async function open(runtime, to = '') {
     go(!cfg().asked ? 'ask' : to || 'home');
 }
 export function close() { root?.classList.remove('mb4-open'); undock(); }
+// what the person had unfolded on a screen stays unfolded when the screen is drawn again: [summary words, nth with those words]
+const foldKey = (d, seen) => { const t = (d.querySelector(':scope > summary')?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40); const n = seen.get(t) ?? 0; seen.set(t, n + 1); return `${t}#${n}`; };
+function unfolded(body) { const seen = new Map(), out = new Set(); for (const d of body.querySelectorAll('details')) { const k = foldKey(d, seen); if (d.open) out.add(k); } return out; }
+function unfold(body, keys) { if (!keys.size) return; const seen = new Map(); for (const d of body.querySelectorAll('details')) if (keys.has(foldKey(d, seen))) d.open = true; }
 
 
 // ── 🎨 looks: wallpaper, accent colour, light / night, font. Screen only: nothing is sent anywhere. ──
@@ -180,6 +184,8 @@ function dock() {
     else { sh.style.marginLeft = m; sh.style.marginRight = 'auto'; }
 }
 
+let stale = false;
+const typing = () => !!root && root.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
 function build() {
     root = document.createElement('div');
     root.id = 'mb4-phone';
@@ -202,8 +208,10 @@ function build() {
         if (!root.classList.contains('mb4-open')) return;
         clearTimeout(timer);
         // the ⋯ menu is open: a background redraw would shut it under the finger — wait until it is closed
-        timer = setTimeout(() => { if (menuOpen()) { pendingDraw = true; return; } if (!root.contains(document.activeElement) || !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) draw(true); }, 150);
+        timer = setTimeout(() => { if (menuOpen()) { pendingDraw = true; return; } if (typing()) { stale = true; return; } draw(true); }, 150);
     });
+    // the screen was left as it was while the person typed: once they leave the box, it catches up
+    root.addEventListener('focusout', () => { if (!stale) return; setTimeout(() => { if (!stale || typing() || !root.classList.contains('mb4-open')) return; if (menuOpen()) { pendingDraw = true; stale = false; return; } draw(true); }, 200); });
 }
 // An app that lives inside a shelf entry is always shown on that entry's page (alone, or as one of its inner tabs).
 // Every app opens by itself. Older addresses ('page:<entry>' or 'page:<entry>:<app>') lead to that app.
@@ -237,12 +245,16 @@ function draw(keepScroll = false) {
     const body = $('.mb4-body'), top = body.scrollTop;
     const isApp = view.startsWith('app:'), isPage = view.startsWith('page:');
     const ent = isPage ? entryInfo(entryOf(view.split(':')[1])) : null;
+    stale = false;
     backHook = null; menuItems = []; pageParts = []; pageTitle = ''; pendingDraw = false; closeMenu();
     const [title, fn] = view.startsWith('folder:') ? ['📁', drawFolder] : isPage ? [`${ent?.icon ?? ''} ${ent?.name ?? ''}`, drawPage] : isApp ? [`${meta(view.slice(4))?.icon ?? ''} ${meta(view.slice(4))?.name ?? ''}`, drawApp] : VIEWS[view] ?? VIEWS.home;
     const home = view === 'home' || view === 'ask';
     root.classList.toggle('mb4-at-home', home);
     $('.mb4-title').textContent = home ? clock() : title;
+    const open0 = keepScroll ? unfolded(body) : new Set();
     try { fn(body); } catch (e) { console.warn('[meatball] view failed', e); body.innerHTML = kit.empty('⚠', '화면을 그리지 못했어요', '닫았다가 다시 열어 주세요'); }
+    if (keepScroll) unfold(body, open0);
+    else { body.classList.remove('mb4-in'); void body.offsetWidth; body.classList.add('mb4-in'); }   // a new screen eases in; the same screen drawn again does not move
     if (pageTitle) { $('.mb4-title').textContent = pageTitle; pageTitle = ''; }
     $('[data-more]').hidden = !(menuItems.length || pageParts.length);
     if (keepScroll) body.scrollTop = top;

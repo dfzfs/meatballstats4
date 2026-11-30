@@ -16,7 +16,7 @@ function strip() {
     const S = E.states();
     for (const app of E.reg.list()) {
         if (!app.hud) continue;
-        try { for (const t of app.hud(S[app.id], E.envOf(app.id)) ?? []) if (t) pills.push(`<button class="mb4-h" data-view="app:${app.id}">${esc(t)}</button>`); } catch (e) { /* optional */ }
+        try { let n = 0; for (const t of app.hud(S[app.id], E.envOf(app.id)) ?? []) if (t) pills.push(`<button class="mb4-h" data-view="app:${app.id}" data-pk="${app.id}:${n++}">${esc(t)}</button>`); } catch (e) { /* optional */ }
     }
     const html = `<button class="mb4-h mb4-h-home" data-view="home" aria-label="미트볼 열기">😼</button>${pills.join('')}${E.busy ? '<span class="mb4-h mb4-h-busy">읽는 중…</span>' : ''}`;
     if (!el) {
@@ -27,8 +27,15 @@ function strip() {
         el.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) open(b.dataset.view); });
         anchor.parentElement.insertBefore(el, anchor);
     }
-    if (el.dataset.h !== html) { el.innerHTML = html; el.dataset.h = html; }
+    if (el.dataset.h !== html) {
+        // a pill whose words changed since the last drawing blinks once (never on the first drawing or a chat switch)
+        const before = el.dataset.h ? new Map([...el.querySelectorAll('[data-pk]')].map((b) => [b.dataset.pk, b.textContent])) : null;
+        el.innerHTML = html; el.dataset.h = html;
+        if (before && el.dataset.chat === chatKey()) for (const b of el.querySelectorAll('[data-pk]')) if (before.get(b.dataset.pk) !== b.textContent) b.classList.add('mb4-h-new');
+        el.dataset.chat = chatKey();
+    }
 }
+const chatKey = () => { try { return String(globalThis.SillyTavern?.getContext?.().getCurrentChatId?.() ?? ''); } catch (e) { return ''; } };
 
 function labels() {
     const chat = document.getElementById('chat');
@@ -39,17 +46,65 @@ function labels() {
         const entry = byIndex.get(Number(mes.getAttribute('mesid')));
         let box = mes.querySelector(':scope .mb4-msg');
         const chips = entry ? E.chips(entry) : [];
-        const html = chips.map((c, n) => `<span class="mb4-mc${chips.length > 5 && n >= 4 ? ' mb4-mc-x' : ''}">${esc(c.text)}</span>`).join('') + (chips.length > 5 ? `<span class="mb4-mc mb4-mc-more" role="button">+${chips.length - 4}</span>` : '') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
+        const html = chips.map((c, n) => `<span class="mb4-mc${chips.length > 5 && n >= 4 ? ' mb4-mc-x' : ''}" role="button" data-n="${n}">${esc(c.text)}</span>`).join('') + (chips.length > 5 ? `<span class="mb4-mc mb4-mc-more" role="button">+${chips.length - 4}</span>` : '') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
         if (!html) { box?.remove(); continue; }
         if (!box) {
             const host = mes.querySelector('.mes_block') ?? mes;
             box = document.createElement('div');
             box.className = 'mb4-msg';
-            box.addEventListener('click', (e) => { if (e.target.closest('.mb4-mc-more')) { box.classList.toggle('mb4-msg-open'); return; } open('app:record'); });
+            box.addEventListener('click', (e) => {
+                e.stopPropagation();
+                if (e.target.closest('.mb4-mc-more')) { box.classList.toggle('mb4-msg-open'); return; }
+                const chip = e.target.closest('.mb4-mc[data-n]'), i = Number(mes.getAttribute('mesid'));
+                if (chip) pop(chip, i, +chip.dataset.n); else pop(e.target.closest('.mb4-mc') ?? box, i, -1);
+            });
             host.append(box);
         }
         if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
     }
+}
+
+// ── a label was tapped: fix it right there (take the line out · change its value · read the reply again · open 📒) ──
+let popEl = null, popOff = null;
+export function closePop() { popEl?.remove(); popEl = null; popOff?.(); popOff = null; }
+function pop(anchor, i, n) {
+    closePop();
+    const entry = E?.log().find((e) => e.i === i);
+    if (!entry) { open('app:record'); return; }
+    const c = n >= 0 ? E.chips(entry)[n] : null;
+    const el = document.createElement('div');
+    el.id = 'mb4-pop'; el.className = 'mb4-pop'; el.setAttribute('role', 'menu');
+    el.innerHTML = `${c ? `<div class="mb4-pop-h"><b>${esc(c.text)}</b><small>${c.fixed ? '손으로 고친 줄' : '이 답에서 읽은 줄'}</small></div>
+        <button data-p="cut">✂ 이 줄 빼기</button>
+        <button data-p="edit">✏️ 값 고치기</button>
+        <div class="mb4-pop-ed" hidden><input value="${esc(c.v)}" maxlength="300" aria-label="새 값"><button data-p="save">저장</button><small>모양은 그대로 두고 내용만 바꿔 주세요.</small></div>` : `<div class="mb4-pop-h"><b>#${i} 답</b><small>${entry.fail ? '읽지 못한 답' : '이 답의 기록'}</small></div>`}
+        <button data-p="again">🔄 이 답 다시 읽기 <small>AI 1번</small></button>
+        <button data-p="book">📒 기록에서 보기</button>`;
+    document.body.append(el);
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 220, h = el.offsetHeight || 180;
+    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+    el.style.top = `${r.bottom + h + 12 > innerHeight ? Math.max(8, r.top - h - 6) : r.bottom + 6}px`;
+    const say = (t) => { try { globalThis.toastr?.info?.(t, '미트볼'); } catch (e) { /* optional */ } };
+    el.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const b = e.target.closest('[data-p]'); if (!b) return;
+        const what = b.dataset.p;
+        if (what === 'edit') { const ed = el.querySelector('.mb4-pop-ed'); ed.hidden = !ed.hidden; if (!ed.hidden) ed.querySelector('input').focus(); return; }
+        if (what === 'cut' && c) { c.fixed ? E.unfix(i, c.k, c.v) : E.cut(i, c.k, c.v); closePop(); return; }
+        if (what === 'save' && c) {
+            const to = el.querySelector('.mb4-pop-ed input').value.trim();
+            if (!to || to === c.v) { closePop(); return; }
+            if (!E.amend(i, c.k, c.v, to, c.fixed)) { say('그 값은 넣을 수 없어요.'); return; }
+            closePop(); return;
+        }
+        if (what === 'again') { b.disabled = true; b.firstChild.textContent = '읽는 중… '; try { await E.reread(i); } catch (x) { /* shown as ⚠ */ } closePop(); return; }
+        if (what === 'book') { closePop(); open('app:record'); }
+    });
+    el.querySelector('.mb4-pop-ed input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.querySelector('[data-p="save"]').click(); });
+    const away = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !el.contains(e.target)) closePop(); };
+    const t = setTimeout(() => { document.addEventListener('click', away); document.addEventListener('keydown', away); }, 0);
+    popOff = () => { clearTimeout(t); document.removeEventListener('click', away); document.removeEventListener('keydown', away); };
+    popEl = el;
 }
 
 export function draw() {
@@ -76,7 +131,7 @@ export function mount(engine) {
 export function unmount() {
     document.removeEventListener('mb4:update', later);
     watcher?.disconnect(); watcher = null;
-    clearTimeout(timer);
+    clearTimeout(timer); closePop();
     document.getElementById('mb4-hud')?.remove();
     document.querySelectorAll('.mb4-msg').forEach((el) => el.remove());
     E = null;

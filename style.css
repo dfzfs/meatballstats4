@@ -32,6 +32,42 @@
 .mb4-msg.mb4-msg-open .mb4-mc-more { display: none; }
 .mb4-mc-warn { background: rgba(255, 224, 170, .95); border-color: rgba(200, 140, 30, .4); }
 
+.mb4-mc[role="button"]:hover { background: color-mix(in srgb, var(--mb4-a, #e2725b) 22%, #fff); }
+/* a tapped label: the small menu beside it */
+.mb4-pop {
+    position: fixed; z-index: 4100; width: 230px; max-width: calc(100vw - 16px); padding: 6px; border-radius: 14px;
+    font-family: var(--mb4-font, inherit); font-size: 13px; line-height: 1.4; color: #2b2523; background: #fffaf6;
+    border: 1px solid color-mix(in srgb, var(--mb4-a, #e2725b) 22%, transparent); box-shadow: 0 10px 30px rgba(0, 0, 0, .22);
+    animation: mb4-pop-in .14s ease-out;
+}
+.mb4-pop-h { padding: 6px 8px 8px; display: flex; flex-direction: column; gap: 1px; border-bottom: 1px solid rgba(0, 0, 0, .07); margin-bottom: 4px; }
+.mb4-pop-h b { overflow-wrap: anywhere; }
+.mb4-pop small { font-size: 11.5px; opacity: .6; font-weight: 400; }
+.mb4-pop button {
+    appearance: none; display: flex; align-items: baseline; gap: 6px; width: 100%; margin: 0; padding: 8px; min-height: 36px; border: 0; border-radius: 9px;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; filter: none;
+}
+.mb4-pop button:hover { background: color-mix(in srgb, var(--mb4-a, #e2725b) 12%, transparent); }
+.mb4-pop button:disabled { opacity: .6; cursor: default; }
+.mb4-pop-ed { display: grid; grid-template-columns: 1fr auto; gap: 4px 6px; padding: 2px 8px 8px; }
+.mb4-pop-ed[hidden] { display: none; }
+.mb4-pop-ed input { min-width: 0; margin: 0; padding: 7px 9px; border-radius: 9px; border: 1px solid rgba(0, 0, 0, .16); background: #fff; color: #2b2523; font: inherit; }
+.mb4-pop-ed button { width: auto; padding: 7px 12px; background: var(--mb4-a, #e2725b); color: #fff; font-weight: 600; justify-content: center; }
+.mb4-pop-ed button:hover { background: var(--mb4-a, #e2725b); filter: brightness(1.05); }
+.mb4-pop-ed small { grid-column: 1 / -1; }
+@keyframes mb4-pop-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
+html.mb4-night .mb4-pop { color: #eeeaf3; background: #2a2932; border-color: rgba(255, 255, 255, .1); }
+html.mb4-night .mb4-pop-h { border-color: rgba(255, 255, 255, .08); }
+html.mb4-night .mb4-pop-ed input { background: #1f1e26; color: #eeeaf3; border-color: rgba(255, 255, 255, .16); }
+
+/* small movements: a pill whose words changed blinks once; «읽는 중» breathes */
+#mb4-hud .mb4-h-new { animation: mb4-h-new .7s ease-out; }
+@keyframes mb4-h-new { from { background: color-mix(in srgb, var(--mb4-a, #e2725b) 42%, transparent); } }
+#mb4-hud .mb4-h-busy { animation: mb4-h-busy 1.4s ease-in-out infinite; }
+@keyframes mb4-h-busy { 50% { opacity: .45; } }
+.mb4-msg .mb4-mc { transition: background .15s; }
+@media (prefers-reduced-motion: reduce) { .mb4-pop, #mb4-hud .mb4-h-new, #mb4-hud .mb4-h-busy { animation: none; } }
+
 /* 🌗 the phone's night look reaches the strip and the labels too */
 html.mb4-night #mb4-hud { color: #eeeaf3; background: color-mix(in srgb, color-mix(in srgb, #24232c 90%, var(--mb4-a, #e2725b)) 88%, transparent); border-color: rgba(255, 255, 255, .1); }
 html.mb4-night .mb4-mc { color: #eeeaf3; background: color-mix(in srgb, var(--mb4-a, #e2725b) 20%, #26252e); border-color: color-mix(in srgb, var(--mb4-a, #e2725b) 35%, transparent); }

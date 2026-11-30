@@ -126,3 +126,14 @@ test('apps not got from 🛍 마켓 are not on the phone: home and pages list on
     assert.doesNotMatch(PH, /mb4-cell-market/, 'the market is not an icon inside every tab');
     assert.doesNotMatch(PH, /mb4-ent-sw" data-stop/, 'no on/off switch on home');
 });
+
+test('4.10: a screen drawn again keeps what was unfolded, catches up after typing, and every movement can be switched off', () => {
+    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+    assert.match(PH, /const open0 = keepScroll \? unfolded\(body\)/);
+    assert.match(PH, /if \(keepScroll\) unfold\(body, open0\)/);
+    assert.match(PH, /if \(typing\(\)\) \{ stale = true; return; \}/);
+    assert.match(PH, /addEventListener\('focusout'/);
+    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{\s*\.mb4-phone\.mb4-open[^}]*animation: none !important/);
+    const ST = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    assert.match(ST, /prefers-reduced-motion: reduce\) \{ \.mb4-pop, #mb4-hud \.mb4-h-new/);
+});
