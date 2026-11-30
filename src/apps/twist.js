@@ -50,7 +50,8 @@ function pick(env) {
 }
 function lineOf(id, env) {
     const st = env.store;
-    if (id === 'bomb') return LINES.bombNow(st.bomb.text);
+    // (rewriting the reply it went off in: the event is already filed under «done», and must happen again)
+    if (id === 'bomb') { const t = st.bomb?.text ?? (st.done ?? []).at(-1); return t ? LINES.bombNow(t) : ''; }
     if (id === 'chance') {
         const here = new Set(env.peek?.('scene')?.with ?? []), P = env.peek?.('people')?.list ?? {};
         const away = Object.values(P).filter((p) => p?.name && !p.gone && !here.has(p.name) && p.name !== env.user);
@@ -67,7 +68,7 @@ function lineOf(id, env) {
 }
 
 export default {
-    api: 1, id: 'twist', name: '이야기 장치', icon: '🌀', color: '#118ab2', cost: 'zero',
+    api: 1, side: true, id: 'twist', name: '이야기 장치', icon: '🌀', color: '#118ab2', cost: 'zero',
     desc: '이야기가 알아서 조금씩 출렁이게 하는 장치 열 가지. AI를 따로 부르지 않고, 때가 된 답에만 한 줄이 가요.',
     note(_s, env) {
         const on = env.cfg.on ?? {}, st = env.store, now = [], last = env.last ?? 0, again = reroll(env);
@@ -80,6 +81,7 @@ export default {
         return now.length ? { now } : null;
     },
     onReply(env) {
+        if (env.held) return false;   // its line waited for another app's: the same device is due again next reply
         const on = env.cfg.on ?? {}, st = env.store, last = env.last ?? 0;
         if (!Object.values(on).some(Boolean)) return false;
         st.seed ??= String(Math.random()).slice(2, 10);

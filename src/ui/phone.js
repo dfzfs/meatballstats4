@@ -581,7 +581,7 @@ function drawPage(body) {
     wireSwitches(body);
 }
 // ⋯ › this app: 고치기 · AI에게 가리기 · AI에게 가는 글 보기 · 지우기 (the same four for every app)
-const noteLines = (id) => { try { const by = R.engine.note().by?.[id]; return { state: by?.state ?? [], now: by?.now ?? [] }; } catch (e) { return { state: [], now: [] }; } };
+const noteLines = (id) => { try { const by = R.engine.note().by?.[id]; return { state: by?.state ?? [], now: by?.now ?? [], wait: by?.wait ?? [] }; } catch (e) { return { state: [], now: [], wait: [] }; } };
 const appSet = (id) => ((cfg().apps ??= {})[id] ??= {});
 function appMenu(id) {
     const E = R.engine, a = meta(id) ?? E.reg.get(id) ?? {}, name = a.name ?? id, editing = EDITING.has(id), muted = !!appSet(id).mute;
@@ -601,7 +601,7 @@ function showNote(id) {
     const none = muted ? '가려 둬서 AI에게 가지 않아요.' : E.paused() ? '멈춤 중이라 아무것도 가지 않아요.' : !hasChat() ? '채팅을 열면 보여요.' : '지금은 보낼 게 없어요. 보낼 일이 생겼을 때만 보내요.';
     const box = $('.mb4-menu-box');
     box.innerHTML = `<div class="mb4-menu-sec"><b>${a.icon ?? ''} ${esc(a.name ?? id)}</b> — 다음 답에 AI에게 가는 글</div>
-        ${L.state.length + L.now.length && !muted ? part('늘 참고하라고 보내는 줄', L.state) + part('이번 답에만 보내는 줄', L.now) : `<div class="mb4-menu-sec">${none}</div>`}
+        ${L.state.length + L.now.length + L.wait.length && !muted ? part('늘 참고하라고 보내는 줄', L.state) + part('이번 답에만 보내는 줄', L.now) + part('⏳ 차례를 기다리는 줄 (다른 앱이 이번 답에 먼저 말해요 · 다음 답으로 밀림)', L.wait) : `<div class="mb4-menu-sec">${none}</div>`}
         <button class="mb4-menu-it" data-x><i>✕</i><span>닫기</span></button>`;
     box.querySelector('[data-x]').addEventListener('click', () => closeMenu());
     $('.mb4-menu').classList.add('on');
@@ -724,6 +724,9 @@ function drawSet(body) {
             ${kit.hint(`이번에 읽은 횟수 ${s.calls} · 받은 줄 ${s.kept} · 버린 줄 ${s.dropped}${s.status ? ` · ${s.status}` : ''}`)}`)}
         <details class="mb4-card"><summary>📝 지금 AI에 보내는 쪽지 <small>${chars}자 · 약 ${Math.ceil(chars / 4)}토큰</small></summary>
             <pre class="mb4-pre">${esc([n.state, n.now].filter(Boolean).join('\n\n') || '(아무것도 안 보내요)')}</pre>
+            ${(n.held ?? []).length ? `<p class="mb4-hint">⏳ 다음 답으로 밀린 앱: ${n.held.map((id) => `${meta(id)?.icon ?? ''} ${esc(meta(id)?.name ?? id)}`).join(', ')}</p>` : ''}
+            <label class="mb4-label">🌀 저절로 끼어드는 앱 (이야기 장치 · 운명 · 연인의 손길)이 한 답에</label><div class="mb4-seg">${[[1, '하나만'], [2, '둘까지'], [0, '제한 없음']].map(([v, w]) => `<button class="${(c.sideMax == null ? 1 : Number(c.sideMax)) === v ? 'on' : ''}" data-sidemax="${v}">${w}</button>`).join('')}</div>
+            ${kit.hint('여러 앱이 같은 답에 한꺼번에 끼어들면 AI가 다 못 지켜요. 밀린 줄은 사라지지 않고 다음 답에 가요.')}
             ${Object.entries(n.by).map(([id, x]) => `<div class="mb4-row"><span class="mb4-row-v">${meta(id)?.icon ?? ''} ${esc(meta(id)?.name ?? id)}</span><small>${x.state.length + x.now.length}줄</small></div>`).join('')}</details>
         ${(() => { const M = E.meter(), tok = (c) => Math.ceil(c / 4); return `<details class="mb4-card"><summary>📏 토큰 미터 <small>읽기 고정 ${M.reader.fixed}자 · 쪽지 ${M.note.total}자</small></summary>
             <div class="mb4-row"><span class="mb4-row-k">답 읽기 (답마다 1번)</span><span class="mb4-row-v">${M.reader.total}자 · 약 ${tok(M.reader.total)}토큰 <small>(답 글 빼고)</small></span></div>
@@ -772,6 +775,7 @@ function drawSet(body) {
         toast(`Record 메시지 ${n}개를 지웠어요.`);
         draw(true);
     });
+    body.querySelectorAll('[data-sidemax]').forEach((b) => b.addEventListener('click', () => { c.sideMax = +b.dataset.sidemax; saveCfg(); R.engine.touch(); R.engine.refresh(); draw(true); }));
     body.querySelectorAll('[data-every]').forEach((b) => b.addEventListener('click', () => { c.every = +b.dataset.every; saveCfg(); R.kick?.(); draw(true); }));
     wireTrCard(body);
     wireDoctor(body);

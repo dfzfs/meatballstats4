@@ -7,8 +7,14 @@ export const NOW_HEAD = '[For this reply only]';
 // a string = the line goes out as that string instead (a word taken out), anything else = untouched.
 // With no screening app on, nothing is looked at twice.
 // muted(id): the person hid this app from the main model (「AI에게 가리기」) — it keeps recording, its lines stay home.
-export function compose({ reg, states = {}, envOf = () => ({}), muted = () => false }) {
-    const state = [], now = [], by = {}, screened = [];
+// side (optional): { max, win, held, again } — apps that mark themselves `side: true` (things that drift into the story
+// by themselves: a device, a fate card, a prank) share the «for this reply only» block: at most `max` of them speak in
+// one reply (0 = no limit). The others are held: their lines wait for a later reply, and the app is told (env.held)
+// so it does not spend what was not sent. Who goes first: on a reroll the app that spoke in the reply being rewritten
+// (`win`), otherwise the ones that were held last time (`held`), otherwise the order the apps were switched on.
+// -> also { held: [appId], win: [appId] }
+export function compose({ reg, states = {}, envOf = () => ({}), muted = () => false, side = null }) {
+    const state = [], now = [], by = {}, screened = [], sides = [];
     const screens = reg.list().filter((a) => typeof a.screen === 'function');
     // -> the line to send ('' = held back)
     const pass = (line, from) => {
@@ -30,11 +36,22 @@ export function compose({ reg, states = {}, envOf = () => ({}), muted = () => fa
         if (!n) continue;
         const s = lines(n.state, app.id), w = lines(n.now, app.id);
         if (s.length || w.length) by[app.id] = { state: s, now: w };
-        state.push(...s); now.push(...w);
+        state.push(...s);
+        if (app.side && w.length) sides.push({ id: app.id, w, at: now.length }); else now.push(...w);
+    }
+    // the ambient apps: the ones that may speak, in their own places; the rest wait
+    const max = Number(side?.max ?? 0), held = [], win = [];
+    const first = side?.again ? new Set(side?.win ?? []) : new Set(side?.held ?? []);
+    const order = [...sides].sort((a, b) => first.has(b.id) - first.has(a.id));
+    const speak = new Set((max > 0 ? order.slice(0, max) : order).map((x) => x.id));
+    let shift = 0;
+    for (const x of sides) {
+        if (!speak.has(x.id)) { held.push(x.id); by[x.id].wait = by[x.id].now; by[x.id].now = []; if (!by[x.id].state.length && !by[x.id].wait.length) delete by[x.id]; continue; }
+        now.splice(x.at + shift, 0, ...x.w); shift += x.w.length; win.push(x.id);
     }
     return {
         state: state.length ? `${STATE_HEAD}\n${state.map((l) => `- ${l}`).join('\n')}` : '',
         now: now.length ? `${NOW_HEAD}\n${now.map((l) => `- ${l}`).join('\n')}` : '',
-        by, ...(screens.length ? { screened } : {}),
+        by, held, win, ...(screens.length ? { screened } : {}),
     };
 }

@@ -26,7 +26,7 @@ let DECK = DECK_BASE;
 const KIND = { bless: ['축복', 'good'], curse: ['저주', 'bad'], event: ['사건', ''] };
 
 export default {
-    api: 1, id: 'fate', name: '운명', icon: '🃏', color: '#3d348b', cost: 'zero',
+    api: 1, side: true, id: 'fate', name: '운명', icon: '🃏', color: '#3d348b', cost: 'zero',
     desc: '축복 · 저주 · 사건 카드를 뽑아요. 뽑은 카드는 몇 답 동안 이야기에 스며들다 저절로 꺼져요. AI를 부르지 않아요.',
     note(_S, env) { DECK = deckOf(env.cfg); const c = env.store.now; return c && c.left > 0 && DECK[c.n] ? { now: [`${DECK[c.n][4]} Weave it in naturally; never name the card.`] } : null; },
     onReply(env) { DECK = deckOf(env.cfg);
@@ -38,7 +38,7 @@ export default {
             if (st.idle >= 10) { const pool = DECK.map((x, n) => [x, n]).filter(([x]) => env.cfg.kinds?.[x[0]] !== false && !x[6]); if (pool.length) { const [x, n] = pool[Math.floor(Math.random() * pool.length)]; st.now = { n, left: x[5], day: env.peek?.('scene')?.day ?? null }; } st.idle = 0; }
             return true;
         }
-        if (again) return false;   // the same reply written again: the card is not spent twice
+        if (again || env.held) return false;   // the same reply written again, or the card's line waited its turn: not spent
         c.left -= 1;
         if (c.left <= 0) { (st.past ??= []).push({ n: c.n, day: c.day }); if (st.past.length > 20) st.past.shift(); st.now = null; }
         return true;

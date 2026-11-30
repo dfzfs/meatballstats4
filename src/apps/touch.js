@@ -59,7 +59,7 @@ export function prank(env, kind = '') {
 }
 
 export default {
-    api: 1, id: 'touch', name: '연인의 손길', icon: '💌', color: '#ff5d8f', cost: 'zero',
+    api: 1, side: true, id: 'touch', name: '연인의 손길', icon: '💌', color: '#ff5d8f', cost: 'zero',
     desc: '연인(한 명만)이 가끔 내 폰을 몰래 만져요. 연락처 이름 · 달력 · 홈 쪽지 · 폰 이름 · 지갑에 돈 · 가방에 물건 · 약속 추가. AI를 부르지 않아요.',
     note(_S, env) {
         const st = env.store, now = [], user = env.user || 'the user';
@@ -70,7 +70,7 @@ export default {
     onReply(env) {
         const st = env.store, again = env.gen === 'swipe' || env.gen === 'regenerate';
         let ch = false;
-        if (again) return false;
+        if (again || env.held) return false;   // (held: its line waited for another app's, so the prank is still news)
         if (st.fresh) { st.fresh = null; ch = true; }
         if (st.caught && (env.last ?? 0) > st.caught.at2) { st.caught = null; ch = true; }
         if (env.cfg.on === false || !whoOf(env) || !kindsOn(env).length) return ch;

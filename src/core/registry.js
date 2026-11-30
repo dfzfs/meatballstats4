@@ -15,6 +15,7 @@ export function checkDef(def) {
     if (def.api > API) return 'needs-newer-core';
     if (def.api < MIN_API) return 'too-old';
     if (def.cost && !COSTS.has(def.cost)) return 'bad-cost';
+    if (def.side != null && typeof def.side !== 'boolean') return 'bad-side';
     for (const k of def.keys ?? []) {
         if (!KEY.test(String(k?.id ?? ''))) return 'bad-key';
         if (typeof k.line !== 'string' || !k.line.startsWith(`${k.id}:`)) return 'bad-key-line';

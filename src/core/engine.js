@@ -36,6 +36,8 @@ export class Engine {
         this.lastPut = { state: '', now: '' };
         this.busy = false;
         this.folding = false;
+        this.side = { win: [], held: [] };   // who spoke and who waited in the note the newest reply was written from
+        this.sent = { held: [], win: [] };   // the same for the note that is out now
         this.stats = { calls: 0, kept: 0, dropped: 0, lastPrompt: '', lastAnswer: '', lastDropped: [], status: '' };
     }
 
@@ -59,6 +61,9 @@ export class Engine {
             // 「요약 확장이랑 같이 쓰기」: a memory extension already tells the main model who people are, where things
             // stand and what day it is — apps keep recording, but leave those lines out of the note
             share: !!cfg.share,
+            // this app's «for this reply only» lines waited their turn in the reply that just arrived: nothing of it was sent,
+            // so nothing is spent (see note.js `side`)
+            held: this.side.held.includes(id),
             // the newest reply slot even while it is still empty (a reroll being written): index or -1
             lastAny,
             // the kind of generation being prepared ('normal', 'swipe', 'regenerate', 'continue', … or '' when none)
@@ -186,12 +191,19 @@ export class Engine {
     meter() { return meter({ reg: this.reg, states: this.states(), envOf: this.envOf }); }
 
     // ── note ──
-    note() { return this.reg.size ? compose({ reg: this.reg, states: this.states(), envOf: this.envOf, muted: (id) => !!this.host.cfg()?.apps?.[id]?.mute }) : { state: '', now: '', by: {} }; }
+    // «이번 답에만» is shared: of the apps that drift into the story by themselves, `sideMax` speak per reply (1 unless set; 0 = all)
+    note() {
+        if (!this.reg.size) return { state: '', now: '', by: {}, held: [], win: [] };
+        const c = this.host.cfg(), g = this.host.gen?.() ?? '';
+        const side = { max: c.sideMax == null ? 1 : Math.max(0, Number(c.sideMax) || 0), win: this.side.win, held: this.side.held, again: g === 'swipe' || g === 'regenerate' };
+        return compose({ reg: this.reg, states: this.states(), envOf: this.envOf, muted: (id) => !!c?.apps?.[id]?.mute, side });
+    }
     // Puts the note where the next reply will see it. A slot is touched only when its text really changed,
     // so with nothing to say the outgoing prompt is never touched at all.
     refresh() {
         let n = { state: '', now: '' };
         try { if (!this.paused()) n = this.note(); } catch (e) { console.warn('[meatball] note failed', e); }
+        this.sent = { held: n.held ?? [], win: n.win ?? [] };
         for (const slot of ['state', 'now']) {
             if (this.lastPut[slot] === n[slot]) continue;
             this.host.put(slot, n[slot]);
@@ -363,6 +375,7 @@ export class Engine {
     // A new reply arrived: one-time things are spent, then the note is rebuilt.
     onReply() {
         let dirty = false;
+        this.side = { win: [...this.sent.win], held: [...this.sent.held] };
         for (const app of this.reg.list()) { try { if (app.onReply?.(this.envOf(app.id))) dirty = true; } catch (e) { /* optional hook */ } }
         if (dirty) this.host.saveChat();
         this.touch(); this.refresh();
