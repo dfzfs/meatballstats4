@@ -299,6 +299,18 @@ export class Engine {
         if (calls) { prune(st.ev, this.host.chat(), 400, st); this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); try { this.host.afterRead?.(); } catch (e) { /* optional */ } }
         return calls;
     }
+    // The chat's opening message (the greeting) is older than the first reply that gets read, so the queue never reaches it —
+    // and it is usually the one that names the date, the place and who is there. Read it once, by itself. -> calls made
+    async opening() {
+        const chat = this.host.chat(), st = this.host.store(false);
+        if (this.busy || this.paused() || !st || st.opened || !this.reg.keys().length) return 0;
+        const i = chat.findIndex(isReply);
+        if (i < 0 || i > 1 || i === this.lastReply()) return 0;        // not a greeting, or still the newest reply (the queue reads that one)
+        const m = chat[i], fp = fingerprint(m);
+        st.opened = 1;
+        if (st.ev?.[fp]) return 0;
+        return this.read({ force: { i, fp, reply: body(m.mes), user: '' } });
+    }
     // Read one reply again on request (the person saw it was read wrong).
     async reread(i) {
         const chat = this.host.chat(), m = chat[i];

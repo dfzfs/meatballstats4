@@ -196,6 +196,8 @@ async function tick() {
         if (tail.length < every) return;
         calls = (await engine.fill({ batch: every, only: new Set(tail.map((j) => j.fp)), src: 'gap' })).calls;
     } else calls = await engine.read({ max: 1 });
+    // nothing new to read: the greeting, once per chat (it sets the date, the place and who is there)
+    if (!calls) calls = await engine.opening();
     if (!calls) return;
     Q.calls.push(Date.now());
     const st = engine.stats.status;
