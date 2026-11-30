@@ -5,6 +5,7 @@ import { tick, newClock, anchoredDate, dayKo } from '../core/clock.js';
 import { cueOr, slow } from '../core/cadence.js';
 import { esc, row, card, person, hint, acts, val, TOD, TOD_KO, room } from '../ui/kit.js';
 
+const CHAPTER = 8;
 const names = (v) => String(v).split(/[,，、]/).map((x) => x.trim()).filter((x) => x && x.length <= 40);
 
 export default {
@@ -30,7 +31,7 @@ export default {
     rules: [
         '"with" = only people physically present at the end; vague time passed = +?d, never an invented number.',
     ],
-    start: () => ({ ...newClock(), gist: '', gists: [], near: {}, mood: '', loc: '', with: [], weather: '', trail: [] }),
+    start: () => ({ ...newClock(), gist: '', gists: [], chapters: [], gn: 0, near: {}, mood: '', loc: '', with: [], weather: '', trail: [] }),
     // a month or more gone in one reply, with no word in the text that says so: kept aside until the person confirms
     check({ k, v }, env) {
         if (k === 'loc' || k === 'date' || k === 'weather') return v.length <= 120;
@@ -44,7 +45,13 @@ export default {
     reduce(S, { k, v, i }) {
         if (k === 'near') { const m = String(v).match(/^(.+?)\s*[—–-]\s*(.+)$/); if (m) (S.near ??= {})[clip(m[1].trim(), 60)] = clip(m[2].trim(), 80); return; }
         if (k === 'mood') { S.mood = clip(v, 60); return; }
-        if (k === 'gist') { S.gist = clip(v, 220); (S.gists ??= []).push({ v: S.gist, day: S.day, i }); if (S.gists.length > 40) S.gists.shift(); return; }
+        if (k === 'gist') {
+            S.gist = clip(v, 220); (S.gists ??= []).push({ v: S.gist, day: S.day, i }); if (S.gists.length > 40) S.gists.shift();
+            // every eighth summary line closes a chapter: how it began and how it ended (code only; kept after the lines themselves are gone)
+            S.gn = (S.gn ?? 0) + 1;
+            if (S.gn % CHAPTER === 0) { const part = S.gists.slice(-CHAPTER); (S.chapters ??= []).push({ v: `${clip(part[0].v, 110)} … ${clip(part.at(-1).v, 110)}`, from: part[0].day, to: S.day, i }); if (S.chapters.length > 12) S.chapters.shift(); }
+            return;
+        }
         if (k === 'time' || k === 'date') { tick(S, k, v, i); if (k === 'time') S.todI = i; }
         else if (k === 'weather') S.weather = clip(v, 40);
         else if (k === 'loc') {
@@ -90,7 +97,9 @@ export default {
             const fresh = [[S.date || counted, S.tod].filter(Boolean).join(' '), S.loc, S.with.length ? `present: ${S.with.join(', ')}` : ''].filter(Boolean).join(' | ');
             return fresh ? { state: [`Newest scene, as of the last reply (wins over older memory notes where they differ): ${fresh}.`] } : null;
         }
-        const recap = env?.cfg?.recap && (S.gists ?? []).length > 1 ? [`Story so far, oldest first: ${S.gists.slice(-4, -1).map((g) => g.v).join(' → ')}`] : [];
+        // «요약을 AI에게도»: the closed chapters (all but the one the newest lines belong to), then the last three lines
+        const open = (S.gn ?? 0) % CHAPTER, chs = (S.chapters ?? []).slice(open === 0 ? 0 : undefined, open === 0 ? -1 : undefined).slice(-4);
+        const recap = env?.cfg?.recap && (S.gists ?? []).length > 1 ? [...(chs.length ? [`Earlier chapters, oldest first: ${chs.map((c, n) => `(${n + 1}) ${c.v}`).join(' ')}`] : []), `Story so far, oldest first: ${S.gists.slice(-4, -1).map((g) => g.v).join(' → ')}`] : [];
         return has ? { state: [`Now: ${when}${S.vague ? ' (exact count unknown)' : ''}. ${facts}`.trim(), ...recap] } : null;
     },
     hud: (S, env) => { const d = S.date || dayKo(S, S.day, env?.peekStore?.('calendar')?.start); const t = [d ? `📆 ${d}` : '', S.tod ? `🕰 ${TOD_KO[S.tod]}` : ''].filter(Boolean).join(' · '); return [t, S.loc ? `📍 ${room(S.loc)}` : '']; },
@@ -110,12 +119,8 @@ export default {
         const S = api.state(), G = S.gists ?? [];
         el.innerHTML = `<div class="mb4-hero mb4-sum"><small>지금 이야기는</small><p class="mb4-sum-t">${esc(S.gist || '아직 요약이 없어요. 답이 몇 번 오가면 한 줄로 적어 둬요.')}</p><div class="mb4-hero-m">${[(S.date || dayKo(S, S.day, api.env.peekStore?.('calendar')?.start)) ? `📆 ${esc(S.date || dayKo(S, S.day, api.env.peekStore?.('calendar')?.start))}` : '', S.tod ? `🕰 ${TOD_KO[S.tod]}` : '', S.loc ? `📍 ${esc(room(S.loc))}` : '', S.with.length ? `👥 ${S.with.map(esc).join(', ')}` : '👤 혼자', S.weather ? `⛅ ${esc(S.weather)}` : '', S.mood ? `🌫 ${esc(S.mood)}` : ''].filter(Boolean).join('<i>·</i>')}</div></div>
         ${G.length > 1 ? card('📜 이야기 흐름', `<ol class="mb4-trail">${G.slice(-12).reverse().map((g) => `<li><b>${esc(g.v)}</b>${dayKo(S, g.day, api.env.peekStore?.('calendar')?.start) ? `<small>${dayKo(S, g.day, api.env.peekStore?.('calendar')?.start)}</small>` : ''}</li>`).join('')}</ol>`) : ''}
-        ${card('', `
-            ${row('📆', '날', `${esc(S.date || dayKo(S, S.day, api.env.peekStore?.('calendar')?.start) || '아직 몰라요')}${S.vague ? ' · 며칠인지 흐림' : ''}`)}
-            ${row('🕰', '때', esc(TOD_KO[S.tod] ?? '아직 몰라요'))}
-            ${row('📍', '장소', esc(S.loc || '아직 몰라요'))}
-            ${row('⛅', '날씨', esc(S.weather || '아직 몰라요'))}
-            ${row('🌫', '분위기', esc(S.mood || '아직 몰라요'))}`)}
+        ${(S.chapters ?? []).length ? card('📚 지난 장', `<ol class="mb4-trail">${S.chapters.slice().reverse().map((c, n) => `<li><b>${S.chapters.length - n}장</b><small>${esc(c.v)}</small></li>`).join('')}</ol>`) : ''}
+        ${(() => { const d = S.date || dayKo(S, S.day, api.env.peekStore?.('calendar')?.start), rows = [d ? row('📆', '날', `${esc(d)}${S.vague ? ' · 며칠인지 흐림' : ''}`) : '', S.tod ? row('🕰', '때', esc(TOD_KO[S.tod])) : '', S.loc ? row('📍', '장소', esc(S.loc)) : '', S.weather ? row('⛅', '날씨', esc(S.weather)) : '', S.mood ? row('🌫', '분위기', esc(S.mood)) : ''].filter(Boolean); return card('', rows.length ? rows.join('') + (rows.length < 5 ? hint('아직 모르는 것은 이야기에 나오면 채워져요.') : '') : hint('날 · 때 · 장소 · 날씨는 이야기에 나오면 채워져요.')); })()}
         ${Object.keys(S.near ?? {}).length ? card('장소끼리 위치', Object.entries(S.near).map(([a, b]) => row('🧭', a, esc(b))).join('')) : ''}
         ${card('같이 있는 사람', S.with.length ? `<div class="mb4-people">${S.with.map((n) => person(n, '', `<button class="mb4-x" data-act="out" data-v="${esc(n)}" aria-label="빼기">✕</button>`)).join('')}</div>` : hint('지금은 혼자예요.'))}
         ${card('지나온 곳', S.trail.length ? `<ol class="mb4-trail">${S.trail.slice(-8).reverse().map((t) => `<li><b>${esc(room(t.loc))}</b><small>${[dayKo(S, t.day, api.env.peekStore?.('calendar')?.start), esc(t.loc)].filter(Boolean).join(' · ')}</small></li>`).join('')}</ol>` : hint('장소가 바뀌면 여기 쌓여요.'))}

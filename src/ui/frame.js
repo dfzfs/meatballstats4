@@ -24,7 +24,12 @@ function strip() {
         if (!anchor?.parentElement) return;
         el = document.createElement('div');
         el.id = 'mb4-hud';
-        el.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) open(b.dataset.view); });
+        // 😼 pressed long (or right-clicked): the whole note that goes with the next reply, at a glance
+        let lp = 0, was = false;
+        el.addEventListener('click', (e) => { if (was) { was = false; return; } const b = e.target.closest('[data-view]'); if (b) open(b.dataset.view); });
+        el.addEventListener('pointerdown', (e) => { const h = e.target.closest('.mb4-h-home'); clearTimeout(lp); if (h) lp = setTimeout(() => { was = true; glance(h); }, 480); });
+        for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => clearTimeout(lp));
+        el.addEventListener('contextmenu', (e) => { const h = e.target.closest('.mb4-h-home'); if (h) { e.preventDefault(); clearTimeout(lp); glance(h); } });
         anchor.parentElement.insertBefore(el, anchor);
     }
     if (el.dataset.h !== html) {
@@ -104,6 +109,28 @@ function pop(anchor, i, n) {
         if (what === 'book') { closePop(); open('app:record'); }
     });
     el.querySelector('.mb4-pop-ed input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') el.querySelector('[data-p="save"]').click(); });
+    const away = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !el.contains(e.target)) closePop(); };
+    const t = setTimeout(() => { document.addEventListener('click', away); document.addEventListener('keydown', away); }, 0);
+    popOff = () => { clearTimeout(t); document.removeEventListener('click', away); document.removeEventListener('keydown', away); };
+    popEl = el;
+}
+
+function glance(anchor) {
+    closePop();
+    let n = { state: '', now: '', by: {}, held: [] };
+    try { if (!E.paused()) n = E.note(); } catch (e) { /* shown as empty */ }
+    const chars = (n.state + n.now).length, name = (id) => { const a = E.reg.get(id); return `${a?.icon ?? ''} ${a?.name ?? id}`; };
+    const rows = Object.entries(n.by ?? {}).map(([id, x]) => [id, [...x.state, ...x.now].join('').length]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
+    const el = document.createElement('div');
+    el.id = 'mb4-pop'; el.className = 'mb4-pop mb4-pop-wide';
+    el.innerHTML = `<div class="mb4-pop-h"><b>다음 답에 AI에게 가는 쪽지</b><small>${E.paused() ? '멈춤 중이라 아무것도 안 가요' : chars ? `${chars}자 · 약 ${Math.ceil(chars / 4)}토큰` : '지금은 보낼 게 없어요'}</small></div>
+        ${rows.length ? `<div class="mb4-pop-rows">${rows.map(([id, c]) => `<span><i>${esc(name(id))}</i><b>${c}</b></span>`).join('')}</div>` : ''}
+        ${(n.held ?? []).length ? `<div class="mb4-pop-note">⏳ 다음 답으로 밀림: ${n.held.map((id) => esc(name(id))).join(', ')}</div>` : ''}
+        ${chars ? `<pre>${esc([n.state, n.now].filter(Boolean).join('\n\n'))}</pre>` : ''}`;
+    document.body.append(el);
+    const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 340, h = el.offsetHeight || 300;
+    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
+    el.style.top = `${Math.max(8, r.top - h - 8)}px`;
     const away = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !el.contains(e.target)) closePop(); };
     const t = setTimeout(() => { document.addEventListener('click', away); document.addEventListener('keydown', away); }, 0);
     popOff = () => { clearTimeout(t); document.removeEventListener('click', away); document.removeEventListener('keydown', away); };

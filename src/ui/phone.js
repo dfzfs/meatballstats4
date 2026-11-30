@@ -2,6 +2,7 @@
 // each app draws into. Imported, with its stylesheet, the first time the person opens it.
 import { ctx, cfg, saveCfg, store, saveChat, hasChat, profiles, names, toast, VERSION } from '../st/host.js';
 import { BUILTIN, PRESETS, COST, SHELVES, SHARED, entryOf, homeOf } from '../apps/catalog.js';
+import { suggest } from '../core/suggest.js';
 import * as HG from '../core/home.js';
 import { esc } from '../core/text.js';
 import { removeRecords, countRecords } from '../core/share.js';
@@ -190,11 +191,27 @@ function build() {
     root = document.createElement('div');
     root.id = 'mb4-phone';
     root.className = 'mb4-phone';
-    root.innerHTML = '<div class="mb4-top"><button class="mb4-ico" data-back aria-label="뒤로">‹</button><span class="mb4-title"></span><span class="mb4-status" aria-hidden="true"><i class="mb4-sig"></i><i class="mb4-batt"></i></span><button class="mb4-ico" data-more aria-label="더 보기" hidden>⋯</button><button class="mb4-ico" data-close aria-label="닫기">✕</button></div><div class="mb4-body"></div><div class="mb4-menu"><div class="mb4-menu-box"></div></div>';
+    root.innerHTML = '<button class="mb4-grab" aria-label="폰 높이 바꾸기"><i></i></button><div class="mb4-top"><button class="mb4-ico" data-back aria-label="뒤로">‹</button><span class="mb4-title"></span><span class="mb4-status" aria-hidden="true"><i class="mb4-sig"></i><i class="mb4-batt"></i></span><button class="mb4-ico" data-more aria-label="더 보기" hidden>⋯</button><button class="mb4-ico" data-close aria-label="닫기">✕</button></div><div class="mb4-body"></div><div class="mb4-menu"><div class="mb4-menu-box"></div></div>';
     document.body.append(root);
     // the phone itself never scrolls (only .mb4-body does): if anything pushes it, put it straight back
     root.addEventListener('scroll', () => { if (root.scrollTop || root.scrollLeft) root.scrollTo(0, 0); });
     $('[data-close]').addEventListener('click', close);
+    // phone-sized screens: the handle on top makes the phone half-high (the chat shows above it) or full again.
+    // Tap = switch; drag down = smaller, then shut; drag up = full.
+    const grab = $('.mb4-grab');
+    const sheet = (m) => { cfg().sheet = m; saveCfg(); root.classList.toggle('mb4-half', m === 'half'); };
+    root.classList.toggle('mb4-half', cfg().sheet === 'half');
+    let g = null;
+    grab.addEventListener('pointerdown', (e) => { g = { y: e.clientY, moved: false }; try { grab.setPointerCapture(e.pointerId); } catch (x) { /* not capturable here */ } });
+    grab.addEventListener('pointermove', (e) => { if (!g) return; const dy = e.clientY - g.y; if (Math.abs(dy) > 6) g.moved = true; root.style.transform = dy > 0 ? `translateY(${Math.min(dy, 400)}px)` : ''; });
+    const drop = (e) => {
+        if (!g) return;
+        const dy = e.clientY - g.y, half = root.classList.contains('mb4-half'), moved = g.moved; g = null; root.style.transform = '';
+        if (!moved) { sheet(half ? 'full' : 'half'); return; }
+        if (dy > 60) { if (half) close(); else sheet('half'); } else if (dy < -40) sheet('full');
+    };
+    grab.addEventListener('pointerup', drop);
+    grab.addEventListener('pointercancel', () => { g = null; root.style.transform = ''; });
     $('[data-back]').addEventListener('click', back);
     $('[data-more]').addEventListener('click', () => openMenu());
     $('.mb4-menu').addEventListener('click', (e) => { if (e.target === e.currentTarget) closeMenu(); });
@@ -362,12 +379,23 @@ function folderCell(fid, f, M) {
     if (on.length === 1 && !arranging) return appCell(on[0], M);   // a folder with one app got: just that app (the folder shows again while arranging)
     return `<button class="mb4-cell mb4-cell-f${M.of(on)}" data-cell="f:${esc(fid)}" title="${esc(on.map((id) => meta(id)?.name ?? id).join(' · '))}"><span class="mb4-app-ico mb4-folder">${on.slice(0, 4).map((id) => `<i>${meta(id)?.icon ?? '📦'}</i>`).join('')}</span><span class="mb4-cell-n">${esc(f.name)}</span></button>`;
 }
-const legend = (M) => `<p class="mb4-sharekey"><span><span class="mb4-dot"></span> AI에게 가요${M.share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</span><button class="mb4-link" data-arrange>${arranging ? '✔ 정리 끝' : '정리'}</button></p>${arranging ? '<div class="mb4-banner">아이콘을 누르면 옮기거나 폴더에 넣을 수 있어요.</div>' : ''}`;
+const legend = (M) => `<p class="mb4-sharekey"><span><span class="mb4-dot"></span> AI에게 가요${M.share ? ' <span class="mb4-dot y"></span> 요약 확장에도 가요' : ''} <span class="mb4-dot g"></span> 흑백은 가려 둔 앱</span><button class="mb4-link" data-arrange>${arranging ? '✔ 정리 끝' : '정리'}</button></p>${arranging ? '<div class="mb4-banner">아이콘을 누르면 옮기거나 폴더에 넣을 수 있어요. (정리를 켜지 않아도 아이콘을 길게 누르면 돼요)</div>' : ''}`;
+let held = false;
 function wireGrid(body) {
     body.querySelector('[data-arrange]')?.addEventListener('click', (e) => { e.stopPropagation(); arranging = !arranging; draw(true); });
+    // a long press on an icon (or a right click) is 「정리」 for that icon: the same menu, without switching the mode on first
+    body.querySelectorAll('[data-cell]').forEach((b) => {
+        let t = 0, at = null;
+        const off = () => { clearTimeout(t); t = 0; };
+        b.addEventListener('pointerdown', (e) => { at = { x: e.clientX, y: e.clientY }; off(); t = setTimeout(() => { t = 0; held = true; b.classList.add('mb4-cell-held'); try { navigator.vibrate?.(12); } catch (x) { /* no motor */ } cellMenu(b.dataset.cell); setTimeout(() => b.classList.remove('mb4-cell-held'), 300); }, 480); });
+        b.addEventListener('pointermove', (e) => { if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) off(); });
+        for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, off);
+        b.addEventListener('contextmenu', (e) => { e.preventDefault(); off(); cellMenu(b.dataset.cell); });
+    });
     body.querySelectorAll('[data-cell]').forEach((b) => b.addEventListener('click', (e) => {
         e.stopPropagation();
         const key = b.dataset.cell;
+        if (held) { held = false; return; }   // the press that opened the menu is not also a tap
         if (arranging) { cellMenu(key); return; }
         cameFrom = view;
         go(HG.isFolder(key) ? `folder:${HG.idOf(key)}` : `app:${HG.idOf(key)}`);
@@ -379,6 +407,9 @@ function drawHome(body) {
     const nOn = (X) => [...X.order.filter((k) => !HG.isFolder(k)).map(HG.idOf), ...Object.values(X.folders).flatMap((f) => f.apps)].filter((id) => R.isOn(id)).length;
     const keys = E.reg.keys().length, every = Math.max(1, Number(cfg().every) || 1);
     const notGot = BUILTIN.filter((a) => !R.isOn(a.id)).length + R.externals().filter((a) => !R.isOn(a.id)).length;
+    // an app that is off while the story keeps talking about its subject (words counted by code; see core/suggest.js)
+    let sug = null;
+    try { sug = chat && cfg().tips !== false ? suggest((R.engine.host.chat() ?? []).filter((m) => m && !m.is_user && !m.is_system).slice(-6).map((m) => String(m.mes ?? '')), (id) => R.isOn(id), cfg().noSug ?? {}) : null; } catch (e) { sug = null; }
     body.innerHTML = `${hero()}
         ${E.paused() ? '<div class="mb4-banner">⏸ 멈춤 중이에요. AI에 아무것도 보내지 않아요.</div>' : ''}
         ${chat ? catchUp() : ''}
@@ -386,12 +417,14 @@ function drawHome(body) {
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === sid ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(all[sh.id])}</small></button>`).join('')}</div>
         ${legend(M)}
         <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요. 아래 🛍 마켓에서 받을 수 있어요.</p>`}</div>
-        ${cfg().tips === false ? '' : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
+        ${cfg().tips === false ? '' : sug ? `<p class="mb4-tip mb4-sug">💡 요즘 답에 ${esc(sug.what)}가 자주 나와요. ${meta(sug.id)?.icon ?? ''} <b>${esc(meta(sug.id)?.name ?? sug.id)}</b>${iga(meta(sug.id)?.name ?? '')} 꺼져 있어요. <button class="mb4-link" data-sug-on="${esc(sug.id)}">켜기</button> · <button class="mb4-link" data-sug-no="${esc(sug.id)}">그만 보기</button></p>` : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-dockrow">
             <button class="mb4-dockbtn" data-go="market"><span>🛍</span><b>마켓</b><small>${notGot ? `안 받은 앱 ${notGot}개` : '앱 받기 · 지우기'}</small></button>
             <button class="mb4-dockbtn" data-go="set"><span>⚙️</span><b>설정</b><small>${keys ? `${every > 1 ? `${every}답마다` : '답마다'} 읽기 1번` : 'AI 호출 없음'}</small></button>
         </div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
+    body.querySelector('[data-sug-on]')?.addEventListener('click', async (e) => { e.stopPropagation(); const id = e.currentTarget.dataset.sugOn; await R.setApp(id, true); toast(`${meta(id)?.name ?? id}${iga(meta(id)?.name ?? '')} 켜졌어요.`); draw(true); });
+    body.querySelector('[data-sug-no]')?.addEventListener('click', (e) => { e.stopPropagation(); (cfg().noSug ??= {})[e.currentTarget.dataset.sugNo] = true; saveCfg(); draw(true); });
     body.querySelectorAll('[data-stop]').forEach((el) => el.addEventListener('click', (e) => e.stopPropagation()));
     body.querySelector('[data-unnote]')?.addEventListener('click', (e) => { e.stopPropagation(); const T = R.engine.envOf('touch').store; T.note = null; saveChat(); draw(true); });
     wireGrid(body);

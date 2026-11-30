@@ -506,3 +506,17 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
     .mb4-phone.mb4-open, .mb4-body.mb4-in > *, .mb4-menu.on, .mb4-menu.on .mb4-menu-box, .mb4-meter i { animation: none !important; }
     .mb4-btn, .mb4-dockbtn, .mb4-shelf, .mb4-menu-it, .mb4-opt, .mb4-ico, .mb4-cell > .mb4-app-ico { transition: none !important; }
 }
+
+/* ═════ 4.12 phone-sized screens: the phone is a sheet. Full by default; the handle makes it half-high so the chat shows above. ═════ */
+.mb4-grab { display: none; }
+.mb4-cell-held > .mb4-app-ico { transform: scale(1.08); }
+@media (max-width: 700px) {
+    .mb4-grab { display: flex; flex: none; align-items: center; justify-content: center; width: 100%; height: 18px; padding: 0; border: 0; background: transparent; touch-action: none; cursor: grab; }
+    .mb4-grab i { width: 38px; height: 4px; border-radius: 999px; background: var(--sub); opacity: .45; }
+    .mb4-phone { transition: height .22s cubic-bezier(.2, .8, .2, 1), border-radius .22s; }
+    .mb4-phone.mb4-half { top: auto; height: 58dvh; border-radius: 20px 20px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, .28); }
+    .mb4-phone.mb4-half .mb4-top { padding-top: 0; }
+    .mb4-phone:not(.mb4-half) .mb4-grab { padding-top: env(safe-area-inset-top); height: calc(18px + env(safe-area-inset-top)); }
+    .mb4-phone:not(.mb4-half) .mb4-top { padding-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mb4-phone { transition: none !important; } }
