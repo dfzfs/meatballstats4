@@ -195,6 +195,7 @@ export const CONT = {
             a.log.map((m) => lineOfLog(a, m, user)).join('\n') + (a.gift ? `\n(${a.who} gave ${user}: ${a.gift})` : '') + (gave.length ? `\n${gave.join('\n')}` : ''),
             `First write this exchange into the novel as prose, in the novel's own language and voice: every line in order, faithful in meaning and tone (translate where needed), with only light beats between the lines.${first ? ` The lines up to "${first}" are already in the text; do not repeat them.` : ''} Do not add lines that were not said and do not change what was agreed. Then carry the story on from there as usual.`,
             ...(kinds(a) ? ['In the lines above, text *between asterisks* is something done and text (in parentheses) is an unspoken thought of the one whose line it is. Render actions as narration and thoughts as that person\'s inner voice — never as speech, and nobody hears or answers another\'s thoughts.'] : []),
+            'Start a new paragraph (a blank line) every time the speaker changes: a line of {{user}} never shares a paragraph with another person\'s line.',
             ...(a.warmNet ? [`Over this exchange ${castList(a).join(' and ')} ${a.warmNet > 0 ? 'warmed to' : 'cooled toward'} {{user}}; let that show in what follows, without stating it outright.`] : []),
             NOBLOCK,
         ].join('\n');

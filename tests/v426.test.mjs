@@ -122,3 +122,9 @@ test('💡 내 답 선택지 can be switched off: the turn prompt asks for none,
     assert.equal(cfg().opts, true, 'on by default');
     assert.match(read('moment/src/sheet.js'), /v\.type === 'choice' \|\| cfg\(\)\.opts !== false/);
 });
+
+test('the exchange written into the novel: a new paragraph every time the speaker changes', async () => {
+    const P = await import('../moment/src/parse.js');
+    const a = { type: 'talk', who: '보리', cast: ['보리'], log: [{ who: '보리', text: '왔어?' }, { me: true, text: '응, 방금.' }] };
+    assert.match(P.CONT.said(a, '하나'), /new paragraph \(a blank line\) every time the speaker changes/);
+});
