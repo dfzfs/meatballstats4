@@ -181,7 +181,7 @@ function openMenu(list = null) {
     $('.mb4-menu').classList.add('on');
 }
 
-const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['마켓', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset] };
+const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['마켓', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset], moment: ['미트볼 순간', drawMoment] };
 function draw(keepScroll = false) {
     try { kit.setFaces(R.engine?.reg?.has('people') ? store()?.apps?.people?.faces : null); } catch (e) { kit.setFaces(null); }
     const body = $('.mb4-body'), top = body.scrollTop;
@@ -427,7 +427,7 @@ export function setConpack(on) {
 // 🎮 미트볼 순간 (4.26): ships inside 미트볼 (moment/); 받기 starts it, 지우기 takes every trace of it away
 const momentItem = () => {
     const B = bundle.MOMENT, sep = bundle.separate(), on = !sep && bundle.wanted();
-    return `<div class="mb4-item${on ? ' on' : ''}">${icon(B)}<div class="mb4-item-t"><b>${B.icon} ${esc(B.name)}</b>${badge(B.cost)}<small>${esc(B.desc)}</small>${sep ? '<small class="mb4-warn-t">따로 깐 「미트볼 순간」 확장이 있어서 그쪽이 돌고 있어요. 실리태번 확장 관리에서 그 확장을 지우고 새로 고치면 여기서 받을 수 있어요(설정은 그대로예요).</small>' : ''}</div><button class="mb4-get${on ? ' on' : ''}" data-moment data-on="${on ? 0 : 1}" ${sep ? 'disabled' : ''}>${on ? '지우기' : '받기'}</button></div>`;
+    return `<div class="mb4-item${on ? ' on' : ''}">${icon(B)}<div class="mb4-item-t"><b>${B.icon} ${esc(B.name)}</b>${badge(B.cost)}<small>${esc(B.desc)}</small>${sep ? '<small class="mb4-warn-t">따로 깐 「미트볼 순간」 확장이 있어서 그쪽이 돌고 있어요. 실리태번 확장 관리에서 그 확장을 지우고 새로 고치면 여기서 받을 수 있어요(설정은 그대로예요).</small>' : ''}</div>${on ? '<button class="mb4-get" data-go="moment">설정</button>' : ''}<button class="mb4-get${on ? ' on' : ''}" data-moment data-on="${on ? 0 : 1}" ${sep ? 'disabled' : ''}>${on ? '지우기' : '받기'}</button></div>`;
 };
 const packItem = () => { const on = cfg().conpack === true; return `<div class="mb4-item${on ? ' on' : ''}">${icon(PACK)}<div class="mb4-item-t"><b>${PACK.icon} ${esc(PACK.name)}</b>${badge('zero')}<small>${esc(PACK.desc)}</small></div><button class="mb4-get${on ? ' on' : ''}" data-pack data-on="${on ? 0 : 1}">${on ? '지우기' : '받기'}</button></div>`; };
 // ── 가방: everything carried, as a grid (the panel shows only the newest few) ──
@@ -440,6 +440,12 @@ function drawBag(body) {
         toast, redraw: () => draw(true),
     };
     bagMod.draw(body, ctxB);
+}
+// ── 🎮 미트볼 순간's settings (moment/index.js draws them; only when it was got from 🛍 마켓) ──
+function drawMoment(body) {
+    if (!bundle.wanted() || bundle.separate()) { go('market'); return; }
+    body.innerHTML = '';
+    bundle.drawSettings(body, kit).catch((e) => { console.warn('[meatball] moment settings', e); body.innerHTML = kit.empty('⚠', '지금은 열 수 없어요'); });
 }
 // ── 🐱 마스코트 (src/ui/mascotwin.js) ──
 function drawMascot(body) {
@@ -517,7 +523,7 @@ function drawMarket(body) {
         const why = await bundle.setMoment(on);
         if (why === 'separate') toast('따로 깐 「미트볼 순간」 확장이 있어요. 확장 관리에서 지운 뒤 새로 고쳐 주세요.', 'warning');
         else if (why) toast('미트볼 순간을 켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning');
-        else toast(on ? '🎮 미트볼 순간을 받았어요. 세부 설정은 확장 설정의 「🎮 미트볼 순간」에 있어요.' : '미트볼 순간을 지웠어요. AI에 아무것도 보내지 않아요.');
+        else toast(on ? '🎮 미트볼 순간을 받았어요. 「설정」에서 무엇이 뜰지 고를 수 있어요.' : '미트볼 순간을 지웠어요. AI에 아무것도 보내지 않아요.');
         draw(true);
     });
     body.querySelectorAll('[data-app]').forEach((b) => b.addEventListener('click', async () => {

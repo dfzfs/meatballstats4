@@ -68,7 +68,7 @@ test('no turn limit: 「제한 없음」 is the default, and everyone is moved t
     assert.equal(cfg().max, 0); assert.equal(cfg().v, 16);
     cfg().max = 8; assert.equal(cfg().max, 8, 'set back by hand: it stays');
     delete es.meatball_moment; assert.equal(cfg().max, 0, 'a new person starts without a limit');
-    assert.match(read('index.js'), /<option value="0">제한 없음<\/option>/);
+    assert.match(read('index.js'), /\['max', '대화 한 번에 최대', \[\['0', '제한 없음'\]/);
 });
 test('every line and option the model wrote is kept (more than four, long ones whole)', () => {
     const long = '혹시 내일도 이 시간에 오면 따뜻한 빵이 남아 있을까요? 친구랑 같이 오고 싶어서요.';

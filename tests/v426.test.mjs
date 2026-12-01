@@ -23,41 +23,52 @@ test('4.26: version, the bundle sits in moment/ with no manifest of its own, pic
     assert.match(read('package.json'), /moment\/tests/);
 });
 
-test('wanted(): not set yet -> what the separate extension was switched to; then it is remembered', async () => {
+test('wanted(): not got by default — also for someone who had the separate extension switched on', async () => {
     page();
     const es = { meatball4: { on: true }, meatball_moment: { on: true } };
     fakeST(es);
     const B = await import('../src/st/bundle.js');
-    assert.equal(B.wanted(), true);
-    assert.equal(es.meatball4.moment, true);
-    es.meatball_moment.on = false;
-    assert.equal(B.wanted(), true, 'kept once decided');
-    es.meatball4.moment = false;
     assert.equal(B.wanted(), false);
+    es.meatball4.momentGot = true;
+    assert.equal(B.wanted(), true);
 });
 
-test('separate(): a settings row that is not ours means the separate extension is installed; ours is marked', async () => {
+test('separate(): any settings row named mbm-settings means the separate extension is installed (the bundled one makes none)', async () => {
     page(); fakeST({ meatball4: {} });
     const B = await import('../src/st/bundle.js');
     assert.equal(B.separate(), false);
     document.body.insertAdjacentHTML('beforeend', '<div id="mbm-settings"></div>');
     assert.equal(B.separate(), true);
-    document.getElementById('mbm-settings').dataset.mb4Bundled = '1';
-    assert.equal(B.separate(), false);
-    assert.match(read('moment/index.js'), /data-mb4-bundled="1"/);
+    assert.doesNotMatch(read('moment/index.js'), /extensions_settings|insertAdjacentHTML/);
 });
 
-test('the bundled settings row has no master switch of its own (마켓 is the switch) and keeps every other choice', () => {
+test('its settings page is drawn in 미트볼\'s window with 미트볼\'s switches, and changing one is saved', async () => {
+    page();
+    const es = { meatball4: { momentGot: true }, meatball_moment: {}, connectionManager: { profiles: [{ id: 'p1', name: '빠른 모델' }] } };
+    fakeST(es);
+    const M = await import('../moment/index.js');
+    const kit = await import('../src/ui/kit.js');
+    const body = document.createElement('div');
+    M.drawSettings(body, kit);
+    assert.equal(body.querySelectorAll('.mb4-sw input[data-mbm]').length, 12);
+    assert.equal(body.querySelector('select[data-mbm="profile"]').options.length, 2);
+    assert.equal(body.querySelector('[data-mbm="on"]'), null, '마켓 is the switch');
+    const talk = body.querySelector('[data-mbm="talk"]');
+    talk.checked = false; talk.dispatchEvent(new Event('change'));
+    assert.equal(es.meatball_moment.talk, false);
+    const max = body.querySelector('[data-mbm="max"]');
+    max.value = '6'; max.dispatchEvent(new Event('change'));
+    assert.equal(es.meatball_moment.max, 6);
+});
+
+test('the bundle exports start · stop and leaves nothing behind', () => {
     const s = read('moment/index.js');
-    assert.doesNotMatch(s, /data-mbm="on"/);
-    for (const k of ['talk', 'text', 'choice', 'call', 'roll', 'gift', 'warm', 'cut', 'react', 'ask', 'hud', 'note', 'freq', 'lang', 'profile', 'max', 'cool']) assert.match(s, new RegExp(`data-mbm="${k}"`), k);
     assert.match(s, /export async function start/); assert.match(s, /export function stop/);
     assert.match(s, /mod\?\.shutdown\(\)/);
-    assert.match(s, /#mbm-settings\[data-mb4-bundled="1"\]'\)\?\.remove\(\)/);
 });
 
 test('sync(): 미트볼 off or not got -> nothing is loaded; separate installed -> stays off and says so', async () => {
-    page(); fakeST({ meatball4: { on: false, moment: true }, meatball_moment: {} });
+    page(); fakeST({ meatball4: { on: false, momentGot: true }, meatball_moment: {} });
     const B = await import('../src/st/bundle.js');
     assert.equal(await B.sync(), '');
     assert.equal(B.running(), false);
@@ -70,6 +81,7 @@ test('sync(): 미트볼 off or not got -> nothing is loaded; separate installed 
 test('마켓 lists 🎮 미트볼 순간 under 「함께 오는 확장」, and 미트볼 on / off starts / stops it', () => {
     const w = read('src/ui/win.js');
     assert.match(w, /🎮 함께 오는 확장/); assert.match(w, /data-moment/); assert.match(w, /bundle\.setMoment\(on\)/);
+    assert.match(w, /data-go="moment">설정</); assert.match(w, /moment: \['미트볼 순간', drawMoment\]/);
     const idx = read('index.js');
     assert.match(idx, /setTimeout\(syncMoment, 800\)/);
     assert.match(idx, /unpaint\(\); \}\n    syncMoment\(\);/);
