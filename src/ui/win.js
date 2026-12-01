@@ -779,6 +779,9 @@ function drawSet(body) {
         ${kit.card('사람', `${sw('data-c="roster"', c.roster !== false, '고정 명단', '명단에 있는 사람만 읽고 · 적고 · 보여 줘요. 끄면 예전처럼 새 이름이 저절로 늘어요')}<button class="mb4-btn ghost wide" data-go="app:people">명단 고치기 (인물 창)</button>`)}
         ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
             ${kit.hint(`빠르고 싼 모델의 연결 프로필을 고르면 좋아요. ${keys.length ? `지금은 답마다 1번 읽어요 (읽는 항목 ${keys.length}개).` : '지금 켠 앱은 답을 읽을 필요가 없어서 AI를 부르지 않아요.'}`)}
+            <label class="mb4-label">📝 상태창에 적을 말<select class="mb4-input" data-rlang><option value="">본문과 같은 말</option>${Object.entries(TR_LANGS).map(([v, l]) => `<option value="${esc(v)}" ${v === c.rlang ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
+            ${c.rlang ? sw('data-c="rnames"', !!c.rnames, '이름도 이 말로', '끄면 사람 이름은 본문 표기 그대로예요. 켜면 처음 적은 표기를 계속 따라가요') : ''}
+            ${kit.hint(c.rlang ? '답을 읽는 AI가 처음부터 이 말로 적어요. 번역 호출이 따로 들지 않아요. 바꾸기 전에 적힌 기록은 그대로고, 다음에 바뀌는 것부터 이 말로 적혀요. 증거 인용은 본문 그대로 둬요.' : '본문이 다른 나라 말이어도 상태창은 원하는 말로 받고 싶으면 골라 주세요. 화면 번역 없이 읽는 호출 1번으로 끝나요.')}
             <label class="mb4-label">🪙 누를 때 부르는 짧은 호출 (속마음 · 음악 같은 것)</label><div class="mb4-seg">${[['', '아껴서 (4096)'], ['big', '넉넉히 (8192)']].map(([v, n]) => `<button class="${(c.tapRoom ?? '') === v ? 'on' : ''}" data-taproom="${v}">${n}</button>`).join('')}</div>
             ${kit.hint('생각을 길게 하는 모델에서 답이 중간에 잘리면 「넉넉히」로 바꿔 주세요.')}
             <label class="mb4-label">🍃 읽는 간격</label><div class="mb4-seg">${[[1, '답마다'], [2, '2답마다'], [3, '3답마다']].map(([v, n]) => `<button class="${(Math.max(1, Number(c.every) || 1)) === v ? 'on' : ''}" data-every="${v}">${n}</button>`).join('')}</div>
@@ -832,6 +835,7 @@ function drawSet(body) {
     body.querySelectorAll('[data-taproom]').forEach((b) => b.addEventListener('click', () => { c.tapRoom = b.dataset.taproom; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-icons]').forEach((b) => b.addEventListener('click', () => { c.icons = b.dataset.icons === 'emoji' ? 'emoji' : 'pic'; saveCfg(); document.dispatchEvent(new CustomEvent('mb4:icons')); draw(true); }));
     body.querySelector('[data-profile]').addEventListener('change', (e) => { c.profile = e.target.value; saveCfg(); });
+    body.querySelector('[data-rlang]')?.addEventListener('change', (e) => { c.rlang = e.target.value; saveCfg(); draw(true); });
     // the chat was changed underneath the chat application: save it, then let it draw the chat again
     const redrawChat = async () => { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); };
     body.querySelector('[data-tailall]')?.addEventListener('click', (ev) => { ev.currentTarget.disabled = true; const n = R.syncTails({ mode: 'all' }); toast(n ? `지난 답 ${n}개에 기록을 넘겼어요. 이제 요약을 돌려 주세요.` : '넘길 게 없어요.'); draw(true); });

@@ -20,7 +20,10 @@ const ABOUT = `Meatball 4 facts (answer questions from these; never invent featu
 - ⚙️ 설정: 읽는 간격 (read every 1 / 2 / 3 replies — 2 or 3 halves or thirds the calls), the reading connection profile (pick a cheap fast model), 📏 토큰 미터 (how many characters each app adds), 🎨 꾸미기 (wallpaper, colour, night mode, font), 💾 백업, 채팅 옆에 붙이기.
 - 📒 기록 shows what was read for each reply; a wrong reply can be read again there, and hand corrections can be undone there.
 - 📦 이어 가기 on the home screen carries over records from Meatball generations 1-3; 📖 한 번에 읽기 reads a long chat from the start, three replies per call.
-- Every app screen has its own ✏️ 직접 고치기 for hand edits.`;
+- Every app screen has its own ✏️ 직접 고치기 for hand edits.
+- Status screen in another language than the story (e.g. a Japanese story, Korean screen): ⚙️ 설정 → 답을 읽는 AI → 📝 상태창에 적을 말. The reader then writes in that language in its ONE call; no translation call. 「이름도 이 말로」 moves names too. Older records stay as they were until they change.
+- 🌐 화면 번역 is the other way: 무료 uses SillyTavern's own translator (no AI call); 제대로 (AI) is one more call, but only for new words (kept in a per-chat dictionary, sent in batches).
+- The 지시 app talks to the STORY AI only (orders, style, rules about its habits); the reader never sees it. Never tell the user to put the status screen's language or format into 지시.`;
 
 function parse(raw) {
     const s = String(raw ?? '').replace(/<think(?:ing)?>[\s\S]*?<\/think(?:ing)?>/gi, '');

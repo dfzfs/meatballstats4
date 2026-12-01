@@ -364,7 +364,7 @@ export class Engine {
                 const upto = job.i;
                 const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow(), upto });
                 const turn = { text: turnText({ reply: job.reply, user: job.user }), at: job.i, read: Object.keys(st.ev).length, force: !!force };
-                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, reply: job.reply, user: job.user, turn, roster: this.roster() }));
+                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, reply: job.reply, user: job.user, turn, roster: this.roster(), out: this.outLang() }));
                 const ks = sigOf(this.reg, states, this.envOf, turn);   // the keys really asked this time (conditional ones only when due)
                 if (!prompt) break;
                 let answer = '';
@@ -465,7 +465,7 @@ export class Engine {
                 if (!jobs.length) continue;
                 const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow(), upto: jobs[0].i });
                 const turn = { text: turnText({ jobs }), at: jobs[0].i, read: Object.keys(st.ev).length, force: false };
-                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, jobs, turn, roster: this.roster() }));
+                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, jobs, turn, roster: this.roster(), out: this.outLang() }));
                 const ks = sigOf(this.reg, states, this.envOf, turn);
                 if (!prompt) break;
                 let answer = '';
@@ -517,6 +517,8 @@ export class Engine {
     }
     // A model call the person asked for by tapping (a text reply, a headline…). Never made on its own.
     // What apps want every Meatball model call to know (📘 the setting book): kind = 'ask' (a tap call) | 'read' (the reader)
+    // 📝 기록할 말 (settings): '' = the language of the story
+    outLang() { let c = null; try { c = this.host.cfg(); } catch (e) { c = null; } return c?.rlang ? { lang: c.rlang, names: !!c.rnames } : null; }
     withBrief(prompt) { if (!prompt) return prompt; const ref = this.brief('read'); return ref ? `${ref}\n\n${prompt}` : prompt; }
     brief(kind) { const L = []; for (const a of this.reg.list()) { if (!a.brief) continue; try { const t = a.brief(this.envOf(a.id), kind); if (t) L.push(String(t)); } catch (e) { /* optional */ } } return L.join('\n\n'); }
     async ask(prompt, max = 400) {
