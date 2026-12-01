@@ -73,7 +73,7 @@ export default {
         <label class="mb4-sw"><span><b>답을 읽을 때도 설정집 붙이기</b><small>이름 · 장소를 더 정확히 읽어요. 대신 답마다 설정집 길이만큼 토큰이 더 들어요${book ? ` (${kChars(book.length)})` : ''}. 꺼 두면 🪄 같은 단추를 누를 때만 들어가요.</small></span><input type="checkbox" data-act="read" ${api.cfg.read ? 'checked' : ''}><i></i></label>
         <details class="mb4-card" ${st._notes ? 'open' : ''} data-notes><summary>📎 낱말 쪽지 <small>그 말이 나온 답에만 본편 AI에 알려 주는 짧은 설정 · ${list(env).length}장</small></summary><div data-notes-body></div></details>`;
         el.querySelector('[data-notes]').addEventListener('toggle', (e) => { st._notes = e.currentTarget.open; });
-        const setBook = (t) => { st.book = t; card.book = t; };
+        const setBook = (t) => { st.book = t; card.book = t; st.bookAt = card.bookAt = Date.now(); };   // (bookAt: read by other extensions through MeatballPack.lore())
         const pickNow = () => { const on = [...el.querySelectorAll('[data-src]')].filter((x) => x.checked).map((x) => x.dataset.src).filter((id) => !id.startsWith('wx:')); const off = (ui.list ?? []).flatMap((x) => x.items ?? []).filter((e) => !e.on).map((e) => e.id); return [...on, ...off]; };
         el.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('change', () => {
             const id = b.dataset.src;

@@ -188,8 +188,8 @@ test('🗑 two taps remove the AI\'s plans (or all) of the people ticked; the fi
     assert.deepEqual(st.items, []);
 });
 
-test('the phone itself cannot be scrolled away by a hidden input taking focus', () => {
-    const CSS = readFileSync(new URL('../phone.css', import.meta.url), 'utf8');
-    assert.match(CSS, /\.mb4-phone \{[^}]*overflow: clip/);
+test('the mini window itself cannot be scrolled away by a hidden input taking focus', () => {
+    const CSS = readFileSync(new URL('../win.css', import.meta.url), 'utf8');
+    assert.match(CSS, /\.mb4-win \{[^}]*overflow: clip/);
     for (const sel of ['.mb4-sw', '.mb4-offchip']) assert.match(CSS, new RegExp(`\\${sel} \\{[^}]*position: relative`), `${sel} holds its own hidden input`);
 });

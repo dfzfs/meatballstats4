@@ -27,7 +27,7 @@ test('the answer is read into zones, places, floors and ways; anything else is i
     assert.equal(find('Lighthouse'), null);
 });
 
-test('🗺 map: big area cards first, into one area for its tiles, the card under it with the building cut open, ↩', async () => {
+test('🗺 map: the geography look fills the street grid — districts, heard-of places (faint, «새로»), floors from its lines; ↩ keeps the first look', async () => {
     page();
     const t = await setup({ apps: ['scene', 'map'], chat: chatOf([{ reply: 'a' }, { user: 'b' }, { reply: 'c' }]) });
     t.record(0, [['loc', 'Hilltop > Bell Tower Inn > kitchen']]);
@@ -37,41 +37,31 @@ test('🗺 map: big area cards first, into one area for its tiles, the card unde
     api.ask = async (p) => { asked = p; return ANSWER; };
     const el = document.createElement('div'), def = t.E.reg.get('map'), tap = (sel) => el.querySelector(sel).dispatchEvent(new window.Event('click', { bubbles: true }));
     def.render(el, api);
-    // one area only: straight in, here is marked, its card shows under it
-    assert.ok(el.querySelector('.mbb-tile.here[data-v="Clinic"]'));
-    assert.ok(!el.querySelector('svg.mbx-map'), 'no line map');
+    assert.ok(el.querySelector('.mbc-pl.here[data-v="Clinic"]'), 'where the story is, on its block');
+    assert.ok(!el.querySelector('svg.mbx-map, .mbb-tile, .mbb-zone, img[src*="tiles/"]'), 'no line map, no card grid, no tile pictures');
+    const before = JSON.stringify(api.store.grid.at);
     tap('[data-act="geo"]');
     await new Promise((r) => setTimeout(r, 20));
     assert.match(asked, /OOC/); assert.match(asked, /Do NOT continue the story/); assert.match(asked, /Bell Tower Inn/);
-    // two areas now: only the big area cards, top (highest) first, the one you are in marked
-    const zs = [...el.querySelectorAll('.mbb-zone')];
-    assert.deepEqual(zs.map((z) => z.querySelector('.mbb-zname b').textContent), ['Hilltop', 'Lower Harbor']);
-    assert.ok(zs[0].classList.contains('mine'));
-    assert.ok(!el.querySelector('.mbb-tile'), 'no tiles on the first screen');
-    // into the harbor: the market nobody has been to is dashed, the way back up is named
-    tap('.mbb-zone[data-v="lower harbor"]');
-    assert.ok(el.querySelector('.mbb-tile.new[data-v="Fish Market"]'));
-    assert.match(el.querySelector('.mbb-out').textContent, /Hilltop/);
-    assert.match(el.querySelector('.mbb-out').textContent, /cliff lift/);
-    assert.ok(el.querySelector('.mbb-tile svg.mbb-ico'), 'drawn icons, not emoji');
-    tap('.mbb-out');
-    // the clinic card: no visit counts, the building cut open right under it
-    tap('.mbb-tile[data-v="Clinic"]');
-    const card = el.querySelector('.mbx-place');
-    assert.doesNotMatch(card.textContent, /들렀어요|여기서 본 사람|안에 있어요/);
-    const elev = card.querySelector('svg.mbx-elev');
-    assert.ok(elev, 'cross-section right in the card');
-    assert.match(elev.textContent, /3F/); assert.match(elev.textContent, /ward/); assert.match(elev.textContent, /office/);
-    assert.ok(elev.querySelector('.rm.on'), 'the room the story is in is marked');
-    assert.ok(!el.textContent.includes('오늘 다닌 길') && !el.textContent.includes('다녀온 곳 전부'));
-    // ＋ a place, from ✏️: it joins this area
+    // two districts now, each named once; the market nobody has been to is faint with a sparkle; nobody moved
+    assert.deepEqual([...el.querySelectorAll('.mbc-dl')].map((x) => x.textContent).sort(), ['Hilltop', 'Lower Harbor']);
+    const market = el.querySelector('.mbc-pl[data-v="Fish Market"]');
+    assert.ok(market.classList.contains('new') && market.querySelector('.mbc-spark'));
+    for (const [k, v] of Object.entries(JSON.parse(before))) assert.deepEqual(api.store.grid.at[k].slice(0, 2), v.slice(0, 2), `${k} kept its block`);
+    assert.ok(el.querySelector('.mbc-pl svg'), 'drawn icons, not emoji');
+    assert.ok(el.querySelector('.mbc-n'), 'directions are known: the N mark');
+    // the clinic's inside: the floor the story is on, and what the look knows of the building (not visited: faint, locked)
+    tap('.mbc-pl[data-v="Clinic"]'); tap('[data-act="inside"]');
+    const rooms = [...el.querySelectorAll('.mbc-rm')];
+    assert.ok(rooms.some((r) => /office/.test(r.textContent) && r.classList.contains('here')), 'the room the story is in is marked');
+    assert.ok(rooms.some((r) => /ward/.test(r.textContent) && r.classList.contains('faint') && r.querySelector('.mbc-lock')));
+    assert.match(el.querySelector('.mbc-fl').textContent, /3층/);
+    // ＋ a place, from 고치기: it joins the district and takes a free block
+    tap('[data-act="lvl"][data-v="all"]'); tap('.mbc-pl[data-v="Clinic"]');
     tap('[data-act="edit"][data-v="Clinic"]');
     el.querySelector('[data-f="newplace"]').value = 'Rope Bridge';
     tap('[data-act="add"]');
-    assert.ok(el.querySelector('.mbb-tile.new[data-v="Rope Bridge"]'));
-    // ← back to the area cards
-    tap('.mbb-back');
-    assert.ok(el.querySelector('.mbb-zone'));
+    assert.ok(el.querySelector('.mbc-pl.new[data-v="Rope Bridge"]'));
     // asked again: the first look is kept for ↩
     api.ask = async () => 'ZONE: Hilltop | 0 |\nPLACE: Clinic | Hilltop | 5,5 | work | - | x';
     tap('[data-act="geo"]');

@@ -5,19 +5,21 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { setup, chatOf, page, apiFor, src } from './harness.mjs';
 
-const CSS = readFileSync(new URL('../phone.css', import.meta.url), 'utf8');
+const CSS = readFileSync(new URL('../win.css', import.meta.url), 'utf8');
 
-test('fonts: only 기본 and 온글잎 박다현체 are built in, and the face is declared', async () => {
+test('fonts: 박다현체 by name first (never a bundled file), 테마 글꼴 as the other choice', async () => {
     globalThis.SillyTavern ??= { getContext: () => ({ extensionSettings: {} }) };
-    const { BUILTIN_FONTS } = await import(src('st/look.js'));
-    assert.deepEqual(BUILTIN_FONTS.map((f) => f.name), ['기본', '온글잎 박다현체']);
-    assert.match(CSS, /@font-face\s*\{\s*font-family:\s*'OngleipParkDahyeon';[^}]*Ownglyph_ParkDaHyun\.woff2/);
+    const { FONTS, PDH, fontStack, faceCss } = await import(src('st/look.js'));
+    assert.deepEqual(FONTS.map((f) => f[1]), ['박다현체', '테마 글꼴']);
+    assert.ok(PDH.includes("'Ownglyph PDH'") && PDH.includes("'온글잎 박다현체'"));
+    assert.match(fontStack('pdh'), /^'Ownglyph PDH', '온글잎 박다현체'.*var\(--mainFontFamily, sans-serif\), sans-serif$/);
+    assert.equal(fontStack('theme'), '');
+    assert.match(faceCss(), /src:local\('Ownglyph PDH'\),local\('온글잎 박다현체'\)/, 'an installed copy is used before anything is fetched');
 });
 
-test('shelf and tab bars take the wallpaper colour as glass, in day and night', () => {
-    assert.match(CSS, /\.mb4-shelves, \.mb4-tabs[^{]*\{[^}]*background: var\(--glass\)[^}]*backdrop-filter: blur\(/);
-    const day = CSS.match(/\.mb4-phone \{[^}]*--glass:[^;]*var\(--wall\)/), night = CSS.match(/\.mb4-phone\.mb4-dark \{[^}]*--glass:[^;]*var\(--wall\)/);
-    assert.ok(day && night, '--glass follows --wall in both modes');
+test('no glass: nothing in the two stylesheets blurs what is behind it', () => {
+    const ST = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
+    for (const css of [CSS, ST]) assert.equal(/backdrop-filter|filter:\s*blur/.test(css), false);
 });
 
 test('contacts: one shelf entry, the chat list has no tab row and holds the group room', async () => {
@@ -62,15 +64,8 @@ test('every app from the «고치기 마저» list has an edit card once it has 
 
 // the ⋯ menu could show as a blank white strip on phones (the chat theme painted the buttons); a theme tint for cards was asked for
 test('⋯ menu rows keep their own text colour and height whatever the chat theme does', () => {
-    assert.match(CSS, /\.mb4-phone \.mb4-menu-it \{[^}]*color: var\(--fg\) !important[^}]*height: auto !important/);
-    assert.match(CSS, /\.mb4-phone \.mb4-menu-it small \{[^}]*color: var\(--sub\) !important/);
-});
-
-test('🖌 물들이기 tints cards and background with the theme colour, and 안 함 takes it back', async () => {
-    page();
-    globalThis.SillyTavern ??= { getContext: () => ({ extensionSettings: {} }) };
-    const P = await import(src('ui/phone.js'));
-    assert.deepEqual(Object.keys(P.DYE), ['soft', 'deep']);
+    assert.match(CSS, /\.mb4-win \.mb4-menu-it \{[^}]*color: var\(--fg\) !important[^}]*height: auto !important/);
+    assert.match(CSS, /\.mb4-win \.mb4-menu-it small \{[^}]*color: var\(--sub\) !important/);
 });
 
 test('💫 최면 no longer shares 🌀 with 이야기 장치', async () => {
@@ -80,7 +75,7 @@ test('💫 최면 no longer shares 🌀 with 이야기 장치', async () => {
 });
 
 test('a background redraw waits while the ⋯ menu is open (it used to shut the menu the moment it opened)', () => {
-    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+    const PH = readFileSync(new URL('../src/ui/win.js', import.meta.url), 'utf8');
     assert.match(PH, /if \(menuOpen\(\)\) \{ pendingDraw = true; return; \}/);
     assert.match(PH, /function closeMenu\(\) \{[^\n]*if \(pendingDraw\)/);
     assert.match(CSS, /\.mb4-menu-box \{[^}]*background: linear-gradient\(var\(--card\), var\(--card\)\), var\(--bg1\)/);
@@ -118,8 +113,8 @@ test('🩺 점검 warns when the note to the main model gets long, naming the ap
     assert.match(row.sub, /메모 3000자/);
 });
 
-test('apps not got from 🛍 마켓 are not on the phone: home and pages list only got apps, and home has a door to the market', () => {
-    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+test('apps not got from 🛍 마켓 are not in the app list: home and pages list only got apps, and home has a door to the market', () => {
+    const PH = readFileSync(new URL('../src/ui/win.js', import.meta.url), 'utf8');
     assert.match(PH, /R\.isOn\(HG\.idOf\(key\)\) \? appCell\(/, 'home draws an app only when it was got');
     assert.match(PH, /const on = f\.apps\.filter\(\(id\) => R\.isOn\(id\)\);\n    if \(!on\.length\) return '';\n/, 'a folder with nothing got is not drawn');
     assert.match(PH, /class="mb4-dockbtn" data-go="market"/, 'one door to the market, outside the tabs');
@@ -128,12 +123,12 @@ test('apps not got from 🛍 마켓 are not on the phone: home and pages list on
 });
 
 test('4.10: a screen drawn again keeps what was unfolded, catches up after typing, and every movement can be switched off', () => {
-    const PH = readFileSync(new URL('../src/ui/phone.js', import.meta.url), 'utf8');
+    const PH = readFileSync(new URL('../src/ui/win.js', import.meta.url), 'utf8');
     assert.match(PH, /const open0 = keepScroll \? unfolded\(body\)/);
     assert.match(PH, /if \(keepScroll\) unfold\(body, open0\)/);
     assert.match(PH, /if \(typing\(\)\) \{ stale = true; return; \}/);
     assert.match(PH, /addEventListener\('focusout'/);
-    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{\s*\.mb4-phone\.mb4-open[^}]*animation: none !important/);
+    assert.match(CSS, /@media \(prefers-reduced-motion: reduce\) \{\s*\.mb4-win\.mb4-open[^}]*animation: none !important/);
     const ST = readFileSync(new URL('../style.css', import.meta.url), 'utf8');
-    assert.match(ST, /prefers-reduced-motion: reduce\) \{ \.mb4-pop, #mb4-hud \.mb4-h-new/);
+    assert.match(ST, /prefers-reduced-motion: reduce\) \{ \.mb4-pop \{ animation: none/);
 });

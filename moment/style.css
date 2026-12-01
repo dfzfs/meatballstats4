@@ -1,0 +1,212 @@
+/* Meatball Moment 0.16 — the same look as 미트볼 4's edge panel: «ink outline + pastel», coloured by the theme.
+   Loaded only while the extension is on. Every selector starts with .mbm (two marked exceptions at the end).
+   Tokens: 미트볼 4 writes --mb4-ink · --mb4-surface · --mb4-accent · --mb4-font · --mb4-fs on :root; they are read here.
+   Without 미트볼 4 the same three colours come straight from the SillyTavern theme (text · panel tint · quote colour).
+   Rules of the look: one 1.5px ink line (1px on small chips), a hard 2px shadow only on the card and the main button,
+   pastel fills mixed from the accent, dashed dividers, line icons (Lucide), no gradients, no blur, no soft shadows. */
+.mbm {
+    --m-ink: var(--mb4-ink, var(--SmartThemeBodyColor, #2b2523));
+    --m-surface: var(--mb4-surface, color-mix(in srgb, var(--SmartThemeBlurTintColor, #fffdf9) 100%, transparent));
+    --m-accent: var(--mb4-accent, var(--SmartThemeQuoteColor, #e2876b));
+    --m-sub: color-mix(in srgb, var(--m-ink) 66%, var(--m-surface));
+    --m-line: color-mix(in srgb, var(--m-ink) 34%, var(--m-surface));
+    --m-tint: color-mix(in srgb, var(--m-ink) 6%, var(--m-surface));
+    --m-fill: color-mix(in srgb, var(--m-accent) 22%, var(--m-surface));
+    --m-fill-2: color-mix(in srgb, var(--m-accent) 42%, var(--m-surface));
+    --m-on: color-mix(in srgb, var(--m-accent) 55%, var(--m-ink));
+    --m-sh: color-mix(in srgb, var(--m-ink) 78%, var(--m-surface));
+    --m-up: color-mix(in srgb, #2f9a6a 72%, var(--m-ink)); --m-up-fill: color-mix(in srgb, #2f9a6a 30%, var(--m-surface));
+    --m-down: color-mix(in srgb, #e5484d 70%, var(--m-ink)); --m-down-fill: color-mix(in srgb, #e5484d 34%, var(--m-surface));
+    --m-gold: color-mix(in srgb, #c9961f 72%, var(--m-ink)); --m-gold-fill: color-mix(in srgb, #e9b23c 40%, var(--m-surface));
+    --m-bw: 1.5px; --m-r1: 8px; --m-r2: 12px;
+    --m-k: var(--mb4-fs, 1);
+    --m-fs: calc(13px * var(--m-k)); --m-fs-s: calc(11px * var(--m-k)); --m-fs-xs: calc(10px * var(--m-k));
+    /* older names some parts still use */
+    --m-fg: var(--m-ink); --m-card: var(--m-tint); --m-paper: var(--m-surface); --m-a: var(--m-accent); --m-a-soft: var(--m-fill); --m-a-line: var(--m-on);
+    box-sizing: border-box; margin: 10px 0 6px; color: var(--m-ink); font-family: var(--mb4-font, inherit); font-size: var(--m-fs); line-height: 1.45; text-align: left; white-space: normal; font-weight: 400; letter-spacing: 0;
+}
+.mbm *, .mbm *::before, .mbm *::after { box-sizing: border-box; }
+.mbm button { appearance: none; margin: 0; min-width: 0; width: auto; height: auto; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-shadow: none; filter: none; box-shadow: none; cursor: pointer; }
+.mbm button:disabled { opacity: .5; cursor: default; }
+.mbm button:focus-visible, .mbm textarea:focus-visible, .mbm input:focus-visible { outline: 2px solid var(--m-accent); outline-offset: 1px; }
+.mbm small { font-size: var(--m-fs-xs); color: var(--m-sub); font-weight: 400; }
+.mbm b { font-weight: 700; }
+.mbm p { margin: 0; }
+.mbm-i { display: inline-grid; place-items: center; flex: none; line-height: 0; }
+.mbm-li { display: block; }
+
+/* ── shared parts: chip · button · link ── */
+.mbm-chip { display: inline-flex; align-items: center; gap: 3px; flex: none; min-height: 20px; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--m-ink) 60%, transparent) !important; border-radius: 999px; background: var(--m-tint); font-size: 11.5px; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+.mbm-chip:hover { background: var(--m-fill); }
+.mbm-chip-main { border: 1.2px solid var(--m-ink) !important; background: var(--m-fill-2); font-weight: 700; box-shadow: 1.5px 1.5px 0 var(--m-sh); }
+.mbm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 4px; flex: none; min-height: 28px; padding: 3px 11px; border: var(--m-bw) solid var(--m-ink) !important; border-radius: var(--m-r1); background: var(--m-surface); font-size: var(--m-fs-s); font-weight: 700; white-space: nowrap; }
+.mbm-btn:hover { background: var(--m-fill); }
+.mbm-btn-main { background: var(--m-fill-2); box-shadow: 2px 2px 0 var(--m-sh); }
+.mbm-btn-main:hover { background: var(--m-fill-2); filter: none; }
+.mbm-btn-main:active:not(:disabled) { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--m-sh); }
+.mbm-btn-bag { padding: 3px 8px; }
+.mbm-wide { width: 100%; }
+.mbm-link { flex: none; padding: 0 2px; font-size: var(--m-fs-xs); color: var(--m-sub); text-decoration: underline dashed; text-underline-offset: 2px; white-space: nowrap; }
+.mbm-link:hover { color: var(--m-ink); }
+.mbm-hint { font-size: var(--m-fs-s); color: var(--m-sub); }
+.mbm-x { display: grid; place-items: center; flex: none; margin-left: auto !important; width: 24px; height: 24px; border-radius: var(--m-r1); color: var(--m-ink); font-size: 12px; }
+.mbm-x:hover { background: var(--m-fill); }
+
+/* ── the card ── */
+.mbm-card { display: flex; flex-direction: column; gap: 8px; max-width: 620px; padding: 8px 10px 10px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2); background: var(--m-surface); box-shadow: 2px 2px 0 var(--m-sh); }
+.mbm-in { animation: mbm-rise .2s ease-out both; }
+@keyframes mbm-rise { from { opacity: 0; transform: translateY(6px); } }
+.mbm-bar { display: flex; align-items: center; gap: 6px; min-height: 24px; padding-bottom: 6px; border-bottom: 1.2px dashed var(--m-line); }
+.mbm-cat { width: 20px; height: 20px; flex: none; object-fit: contain; margin: 0; border: 0; border-radius: 0; }
+.mbm-kind { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; min-height: 18px; border: 1px solid var(--m-ink); border-radius: 999px; background: var(--m-fill); font-size: var(--m-fs-s); font-weight: 700; line-height: 1.5; }
+.mbm-turn { font-size: var(--m-fs-xs); color: var(--m-sub); font-variant-numeric: tabular-nums; }
+.mbm-warm { display: inline-flex; gap: 3px; margin-left: 2px; } .mbm-warm i { width: 7px; height: 7px; border: 1px solid var(--m-ink); border-radius: 50%; background: var(--m-surface); } .mbm-warm i.on { background: var(--m-accent); }
+.mbm-cast { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 4px; }
+
+/* face to face */
+.mbm-scene { display: flex; align-items: flex-start; gap: 10px; }
+.mbm-scene-me { flex-direction: row-reverse; }
+.mbm-face { position: relative; display: grid; place-items: center; flex: none; width: 72px; height: 72px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2); overflow: hidden; background: var(--m-fill); color: var(--m-ink); font-size: 28px; font-weight: 700; }
+.mbm-face img { display: block; width: 100%; height: 100%; max-width: none; margin: 0; border-radius: 0; object-fit: cover; object-position: 50% 15%; }
+.mbm-face-m { width: 44px; height: 44px; border-radius: 50%; font-size: 17px; }
+.mbm-face-c { width: 52px; height: 52px; font-size: 20px; }
+.mbm-face-s { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; }
+.mbm-face-xs { width: 20px; height: 20px; border-width: 1px; border-radius: 50%; font-size: 9px; } .mbm-face-xs.mbm-now { box-shadow: 0 0 0 1.5px var(--m-accent); }
+.mbm-face-cat { background: var(--m-surface); } .mbm-face-cat img { object-fit: contain; object-position: 50% 50%; padding: 3px; }
+.mbm-badge { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--m-ink); border-radius: 50%; background: var(--m-surface); }
+.mbm-say { flex: 1; min-width: 0; padding: 6px 10px 8px; border: var(--m-bw) solid var(--m-ink); border-radius: 4px var(--m-r2) var(--m-r2) var(--m-r2); background: var(--m-tint); }
+.mbm-scene-me .mbm-say { flex: 0 1 auto; max-width: 84%; border-radius: var(--m-r2) 4px var(--m-r2) var(--m-r2); background: var(--m-fill); }
+.mbm-name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 2px; font-size: var(--m-fs-s); }
+.mbm-mood { padding: 0 6px; border: 1px solid var(--m-line); border-radius: 999px; font-size: var(--m-fs-xs); color: var(--m-sub); }
+.mbm-who { display: inline-flex; align-items: center; gap: 2px; padding: 0 7px; border: 1px dashed var(--m-ink) !important; border-radius: 999px; font-weight: 700; }
+.mbm-line { font-size: var(--m-fs); font-weight: 500; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* speech with *action* and (thought): what is done leans, what is only thought is quiet */
+.mbm-act { font-style: italic; color: color-mix(in srgb, var(--m-ink) 80%, var(--m-surface)); }
+.mbm-think { color: var(--m-sub); font-weight: 400; }
+.mbm-first { padding: 2px 0; }
+.mbm-gift { display: inline-flex; align-items: center; gap: 3px; margin-top: 4px; padding: 0 7px; border: 1px solid var(--m-ink); border-radius: 999px; background: var(--m-gold-fill); font-size: var(--m-fs-xs); font-weight: 700; }
+.mbm-gift-me { margin: 0 0 3px; }
+.mbm-giving { display: flex; align-items: center; gap: 8px; }
+.mbm-new { animation: mbm-rise .2s ease-out both; }
+.mbm-typing { display: inline-flex; gap: 4px; padding: 6px 2px; } .mbm-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--m-sub); animation: mbm-dot 1s infinite ease-in-out; } .mbm-typing i:nth-child(2) { animation-delay: .15s; } .mbm-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes mbm-dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-2px); } }
+/* what was said before, kept small */
+.mbm-hist { max-height: 96px; padding: 5px 8px; overflow-y: auto; border: 1.2px dashed var(--m-line); border-radius: var(--m-r1); font-size: var(--m-fs-s); scrollbar-width: thin; }
+.mbm-hist p { overflow-wrap: anywhere; } .mbm-hist p + p { margin-top: 2px; }
+.mbm-hist b, .mbm-past b { margin-right: 3px; font-weight: 700; }
+.mbm-h-me { color: color-mix(in srgb, var(--m-on) 80%, var(--m-ink)); }
+/* text messages */
+.mbm-thread { display: flex; flex-direction: column; gap: 6px; max-height: 300px; padding: 2px; overflow-y: auto; scrollbar-width: thin; }
+.mbm-msg { display: flex; align-items: flex-end; gap: 6px; }
+.mbm-mine { flex-direction: row-reverse; }
+.mbm-bubble { max-width: 78%; padding: 5px 10px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2) var(--m-r2) var(--m-r2) 4px; background: var(--m-tint); font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mbm-mine .mbm-bubble { border-radius: var(--m-r2) var(--m-r2) 4px var(--m-r2); background: var(--m-fill); }
+/* choice · roll */
+.mbm-q { font-size: var(--m-fs); font-weight: 600; line-height: 1.5; overflow-wrap: anywhere; }
+.mbm-die { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2); background: var(--m-tint); animation: mbm-rise .2s ease-out both; }
+.mbm-die-n { display: grid; place-items: center; min-width: 34px; height: 34px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r1); background: var(--m-surface); font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.mbm-t-up { background: var(--m-up-fill); } .mbm-t-down { background: var(--m-down-fill); } .mbm-t-gold { background: var(--m-gold-fill); }
+.mbm-trend { padding: 2px 8px; border-radius: 999px; align-self: flex-start; }
+
+/* options: whole sentences — they wrap, they are never clipped */
+.mbm-opts { display: flex; flex-direction: column; gap: 5px; }
+.mbm-opt { display: flex; align-items: flex-start; gap: 7px; width: 100% !important; padding: 5px 10px; border: 1.2px solid var(--m-ink) !important; border-radius: var(--m-r1); background: var(--m-surface); font-size: var(--m-fs); font-weight: 500; line-height: 1.45; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.mbm-opt > span { flex: 1; min-width: 0; }
+.mbm-opt:hover:not(:disabled) { background: var(--m-fill); box-shadow: 1.5px 1.5px 0 var(--m-sh); }
+.mbm-opt-n { display: grid; place-items: center; flex: none; width: 16px; height: 16px; margin-top: 2px; border: 1px solid var(--m-ink); border-radius: 50%; background: var(--m-fill); font-size: 10px; font-style: normal; font-weight: 700; line-height: 1; }
+.mbm-chips { flex-direction: row; flex-wrap: wrap; }
+.mbm-suggest { align-self: flex-start; }
+.mbm-bookhint { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px; border: 1.2px dashed var(--m-line); border-radius: var(--m-r1); font-size: var(--m-fs-s); color: var(--m-sub); }
+.mbm-bookhint > span:nth-child(2) { flex: 1; min-width: 120px; }
+/* my turn */
+.mbm-row { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 6px; padding-top: 8px; border-top: 1.2px dashed var(--m-line); }
+.mbm-card textarea, .mbm-card input[type="text"] { flex: 1 1 220px; min-width: 0; margin: 0; padding: 6px 9px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r1); background: var(--m-surface); color: var(--m-ink); font: inherit; font-size: var(--m-fs); line-height: 1.45; box-shadow: none; resize: none; }
+.mbm-card textarea { min-height: 64px; }
+/* 0.17 — the input: a wide box and ONE pad of two rows beside it (건네기 · 고치기 · 소설에 맡기기 / 넣기 · 보내기).
+   The box is exactly as tall as the two rows. A card under ~520px (a phone) stacks: the box on top, the buttons in one row. */
+.mbm-in-w { container-type: inline-size; container-name: mbm-in; padding-top: 8px; border-top: 1.2px dashed var(--m-line); }
+.mbm-inrow { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 6px; padding-top: 0; border-top: 0; }
+.mbm-inrow > textarea { grid-column: 1; width: 100%; min-width: 0; height: 70px; min-height: 70px; flex: none; }   /* 70px = two 32px rows + the 6px between them */
+.mbm-pad { grid-column: 2; align-self: end; display: grid; grid-template-rows: 32px 32px; gap: 6px; width: 132px; }
+.mbm-pad-r { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.mbm-pad-m { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row; }
+.mbm-pad .mbm-btn { min-height: 0; height: 32px; padding: 0 4px; min-width: 0; }
+.mbm-pad .mbm-send { grid-column: span 2; gap: 5px; }
+.mbm .mbm-pad .mbm-send { background: var(--m-fill-2); box-shadow: 2px 2px 0 var(--m-sh); }
+.mbm .mbm-pad .mbm-send:disabled { box-shadow: none; }
+.mbm-pad .mbm-hold:only-child, .mbm-pad .mbm-send:only-child { grid-column: 1 / -1; }
+.mbm-ib.on { background: var(--m-fill-2); }
+.mbm-keys { margin-top: 5px; font-size: var(--m-fs-xs); }
+@container mbm-in (max-width: 520px) {
+    .mbm-inrow { grid-template-columns: minmax(0, 1fr); }
+    .mbm-inrow > textarea { height: auto; min-height: 76px; }
+    .mbm-pad { grid-column: 1; display: flex; flex-wrap: wrap; width: auto; align-self: stretch; }
+    .mbm-pad-r { display: contents; }
+    .mbm-pad .mbm-btn { height: 36px; }
+    .mbm-pad .mbm-ib { flex: 0 0 36px; }
+    .mbm-pad .mbm-hold { flex: 0 0 auto; padding: 0 12px; }
+    .mbm-pad .mbm-send { flex: 1 1 96px; }
+}
+.mbm-card textarea::placeholder, .mbm-card input::placeholder { color: var(--m-sub); opacity: 1; }
+.mbm-edit { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border: 1.2px dashed var(--m-line); border-radius: var(--m-r1); }
+.mbm-edit-r { display: flex; align-items: center; gap: 6px; } .mbm-edit-r small { flex: none; width: 44px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mbm-edit-r textarea { flex: 1; min-height: 28px; padding: 3px 7px; font-size: var(--m-fs-s); }
+
+/* ── the ONE quiet row under the newest reply: [변화 n ▸] [끼어들기] [반응 ▾] ── */
+.mbm-acts { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0 2px; font-size: 11.5px; }
+.mbm-acts > .mb4-msg { display: contents; }                          /* 미트볼 4's own label box: its chips flow in this row */
+.mbm-acts-t { display: inline-flex; align-items: center; gap: 4px; margin-right: 2px; font-weight: 700; }
+.mbm-acts-n { display: inline-flex; align-items: center; gap: 3px; margin-left: 2px; font-size: var(--m-fs-xs); color: var(--m-sub); }
+.mbm-chip-react[aria-expanded="true"] { background: var(--m-fill); }
+/* 「반응 ▾」: labelled options and one line that says what a tap does */
+.mbm-pop { position: absolute; left: 0; top: calc(100% + 4px); z-index: 30; width: min(292px, 92vw); margin: 0; padding: 8px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2); background: var(--m-surface); box-shadow: 2px 2px 0 var(--m-sh); animation: mbm-rise .14s ease-out both; }
+.mbm-pop-h { margin: 0 0 7px !important; padding-bottom: 6px; border-bottom: 1.2px dashed var(--m-line); font-size: var(--m-fs-xs); color: var(--m-sub); }
+.mbm-stk { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.mbm-stk-b { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 26px; padding: 3px 2px; border: 1.2px solid var(--m-ink) !important; border-radius: var(--m-r1); background: var(--m-surface); font-size: var(--m-fs-s); font-weight: 600; line-height: 1.3; }
+.mbm-stk-b:hover { background: var(--m-fill); box-shadow: 1.5px 1.5px 0 var(--m-sh); }
+.mbm-stk-b img { width: 28px; height: 28px; margin: 0; border: 0; border-radius: 0; object-fit: contain; }
+.mbm-stk-more { grid-column: 1 / -1; flex-direction: row; gap: 4px; border-style: dashed !important; }
+.mbm-hookpick .mbm-stk { grid-template-columns: repeat(4, auto); }
+
+/* the card after a moment · the status screen (only without 미트볼 4's panel) */
+.mbm-result-box, .mbm-hud-body, .mbm-hud-list { display: flex; flex-direction: column; gap: 5px; }
+.mbm-result-row, .mbm-hud-row { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 4px 10px; border: 1.2px solid var(--m-ink); border-radius: var(--m-r1); background: var(--m-tint); }
+.mbm-result-row b { text-align: right; overflow-wrap: anywhere; }
+.mbm-result-name { display: inline-flex; align-items: center; gap: 5px; }
+.mbm-ico { width: 16px; height: 16px; flex: none; margin: 0; border: 0; border-radius: 0; object-fit: contain; vertical-align: middle; }
+.mbm-hud-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-weight: 700; }
+.mbm-coin { margin-left: auto; padding: 0 9px; border: 1px solid var(--m-ink); border-radius: 999px; background: var(--m-gold-fill); font-weight: 700; white-space: nowrap; }
+.mbm-hud-t { margin: 0 0 4px 2px; font-size: var(--m-fs-xs); font-weight: 700; color: var(--m-sub); }
+.mbm-hud-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.mbm-gauge { display: flex; flex-direction: column; gap: 4px; padding: 5px 9px; border: 1.2px solid var(--m-ink); border-radius: var(--m-r1); background: var(--m-tint); }
+.mbm-gauge-top { display: flex; justify-content: space-between; font-size: var(--m-fs-s); }
+.mbm-track { height: 7px; border: 1px solid var(--m-ink); border-radius: 999px; background: var(--m-surface); overflow: hidden; }
+.mbm-track i { display: block; height: 100%; background: var(--m-up-fill); } .mbm-track i.mid { background: var(--m-gold-fill); } .mbm-track i.bad { background: var(--m-down-fill); }
+.mbm-hud-row span { color: var(--m-sub); text-align: right; }
+.mbm-hud-bag { display: flex; flex-wrap: wrap; gap: 4px; } .mbm-hud-bag span { padding: 0 8px; border: 1px solid var(--m-ink); border-radius: 999px; background: var(--m-tint); font-size: var(--m-fs-s); }
+
+/* 지난 대화 (shown in the application's own popup) */
+.mbm-pasts { margin: 0; display: flex; flex-direction: column; gap: 8px; max-height: 60vh; overflow-y: auto; text-align: left; }
+.mbm-past { padding: 7px 10px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r2); background: var(--m-surface); }
+.mbm-past-h { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1.2px dashed var(--m-line); }
+.mbm-past-h small { margin-left: auto; }
+.mbm-past p { font-size: var(--m-fs); line-height: 1.5; overflow-wrap: anywhere; } .mbm-past p + p { margin-top: 2px; }
+
+/* 🧾 one line under a reply after a moment */
+.mbm-change { display: inline-flex; align-items: center; margin: 6px 0 2px; padding: 1px 8px; border: 1px solid color-mix(in srgb, var(--mb4-ink, var(--SmartThemeBodyColor, #3b3531)) 45%, transparent); border-radius: 999px; background: color-mix(in srgb, var(--mb4-ink, var(--SmartThemeBodyColor, #3b3531)) 6%, transparent); font-family: var(--mb4-font, inherit); font-size: 11.5px; line-height: 1.5; color: color-mix(in srgb, var(--mb4-ink, var(--SmartThemeBodyColor, #3b3531)) 78%, transparent); }
+
+/* ✂ lines that can be picked in the reply itself · ❗ marks */
+.mbm-pickable { cursor: pointer; text-decoration: underline wavy var(--mb4-accent, var(--SmartThemeQuoteColor, #e2876b)); text-underline-offset: 4px; border-radius: 4px; }
+.mbm-pickable:hover, .mbm-pickable:focus-visible { background: color-mix(in srgb, var(--mb4-accent, var(--SmartThemeQuoteColor, #e2876b)) 20%, transparent); outline: none; }
+.mbm-hook { appearance: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin: 0 0 0 4px; padding: 0; vertical-align: -3px; border: 1.2px solid var(--mb4-ink, currentColor); border-radius: 50%; background: color-mix(in srgb, var(--mb4-accent, var(--SmartThemeQuoteColor, #e2876b)) 30%, transparent); color: inherit; font-size: 11px; line-height: 1; cursor: pointer; animation: mbm-hook-in .2s ease-out both; }
+.mbm-hook:hover, .mbm-hook:focus-visible { background: color-mix(in srgb, var(--mb4-accent, var(--SmartThemeQuoteColor, #e2876b)) 50%, transparent); }
+@keyframes mbm-hook-in { from { transform: scale(.4); opacity: 0; } }
+.mbm-hookpick { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 4px 0 0 6px; padding: 4px 6px; border: var(--m-bw) solid var(--m-ink); border-radius: var(--m-r1); background: var(--m-surface); vertical-align: middle; }
+
+@media (max-width: 560px) { .mbm-face { width: 56px; height: 56px; } .mbm-stk { grid-template-columns: repeat(3, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .mbm-in, .mbm-new, .mbm-typing i, .mbm-die, .mbm-hook, .mbm-pop { animation: none; } }
+
+/* (exception 1) with 미트볼 4's panel on the screen its own ⋯ list opens the status screen: our 🪄 entry steps back */
+body.mb4-hud-on #mbm-hud-launch { display: none !important; }
+/* 0.19 지시 */
+.mbm-keys-r{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}.mbm-keys-r>.mbm-keys{margin-top:0}.mbm-rulechip.set{background:var(--m-fill)}.mbm-rulechip.on{background:var(--m-fill-2)}.mbm-rules{display:grid;gap:6px;margin-top:6px;padding:8px;border:1.2px dashed var(--m-line);border-radius:10px;background:var(--m-tint)}.mbm-rule{display:grid;grid-template-columns:1fr auto;gap:4px 6px;align-items:end}.mbm-rule>b{grid-column:1 / -1;font-size:var(--m-fs-s)}.mbm-rule>textarea{min-height:38px;margin:0;padding:5px 8px;border:1.2px solid var(--m-ink) !important;border-radius:8px;background:var(--m-surface,transparent);color:inherit;font:inherit;font-size:var(--m-fs-s);resize:vertical}

@@ -17,7 +17,7 @@ const KINDS = {
     note: { icon: '📝', name: '홈 화면에 쪽지', say: (t) => `left a note on the user's phone home screen: "${t}"`,
         T: ['밥 챙겨 먹어. — {n}', '폰 비번 바꿨어. 농담 ㅋ — {n}', '보고 싶어서 몰래 썼어 — {n}', '오늘도 수고했어 ♡ — {n}', '이거 보면 바로 연락해 — {n}', '나 생각했지? — {n}'] },
     money: { icon: '💰', name: '지갑에 돈 넣어 두기', need: 'wallet', say: (t) => `slipped money into the user's wallet (${t})`, T: [''] },
-    item: { icon: '🎁', name: '가방에 물건 넣어 두기', need: 'wallet', say: (t) => `slipped "${t}" into the user's bag`,
+    item: { icon: '🎁', name: '가방에 물건 넣어 두기', need: 'bag', say: (t) => `slipped "${t}" into the user's bag`,
         T: ['손수건', '사탕 한 봉지', '머리끈', '핫팩', '둘이 찍은 사진', '작은 쪽지', '{n}의 겉옷', '반지 모양 젤리', '좋아하는 과자'] },
     promise: { icon: '📌', name: '약속 몰래 추가', need: 'todo', say: (t) => `quietly added a promise to the user's to-do list: "${t}"`,
         T: ['{n}이랑 밥 먹기', '{n}한테 먼저 연락하기', '{n}이랑 산책하기', '{n} 기다리게 하지 않기'] },
@@ -51,7 +51,7 @@ export function prank(env, kind = '') {
     if (k === 'promise') { const me = env.user || '나'; if (!env.fix?.('promise', `${me}>${who}=${t} 💌`)) return null; }
     if (k === 'rename') (st.names ??= {})[who] = t;
     else if (k === 'cal') { item.on = (day ?? 1) + 1 + Math.floor(Math.random() * 10); (st.cal ??= []).push({ day: item.on, text: t, who }); if (st.cal.length > 12) st.cal.shift(); }
-    else if (k === 'note') st.note = { text: t, who };
+    else if (k === 'note') st.note = { text: t, who, at: item.at };   // (shown once as a small card on the page: src/ui/lovenote.js)
     else if (k === 'title') st.title = t;
     (st.log ??= []).push(item); if (st.log.length > 30) st.log.shift();
     st.fresh = item; st.since = 0;

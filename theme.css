@@ -1,0 +1,61 @@
+/* 4.25 🎨 테마 (화면 꾸미기 › 테마). Loaded only when a theme other than 「깔끔」 is picked; 「깔끔」 is style.css itself.
+   Each theme only changes the shared tokens (--mb-*) and the outline / corner / shadow of the boxes, so every panel,
+   card and window follows at once. Colours still come from the SillyTavern theme (ink · surface · accent). */
+@import url('https://cdn.jsdelivr.net/npm/galmuri@latest/dist/galmuri.css');
+
+/* ── 사탕: see-through glass, soft round corners, a soft shadow (the blur is on the few big boxes only) ── */
+:root.mb4-th-candy :is(.mb4-ui, .mb4-pop) {
+    --mb-bw: 1px; --mb-r1: 12px; --mb-r2: 20px;
+    --mb-surface: color-mix(in srgb, var(--mb4-surface, #fffdf9) 66%, transparent);
+    --mb-fill: color-mix(in srgb, var(--mb-accent) 30%, color-mix(in srgb, #ffffff 40%, transparent));
+    --mb-fill-2: color-mix(in srgb, var(--mb-accent) 48%, color-mix(in srgb, #ffffff 30%, transparent));
+    --mb-sh: transparent;
+}
+:root.mb4-th-candy :is(#mb4-panel, .mb4-gl, .mb4-dkrow, #mb4-win, .mb4-pmenu) {
+    border-color: color-mix(in srgb, #ffffff 70%, transparent) !important;
+    background: linear-gradient(160deg, color-mix(in srgb, #ffffff 34%, transparent), color-mix(in srgb, var(--mb-accent) 10%, transparent)), var(--mb-surface) !important;
+    box-shadow: 0 8px 26px color-mix(in srgb, var(--mb-ink) 16%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 70%, transparent) !important;
+    backdrop-filter: blur(12px) saturate(1.35); -webkit-backdrop-filter: blur(12px) saturate(1.35);
+}
+:root.mb4-th-candy .mb4-dki-c { border-color: color-mix(in srgb, #ffffff 80%, transparent); background: linear-gradient(160deg, color-mix(in srgb, #ffffff 60%, transparent), color-mix(in srgb, var(--mb-accent) 22%, transparent)); box-shadow: 0 2px 6px color-mix(in srgb, var(--mb-ink) 14%, transparent); }
+:root.mb4-th-candy .mb4-dki.on .mb4-dki-c { background: linear-gradient(160deg, color-mix(in srgb, var(--mb-accent) 55%, #ffffff), var(--mb-accent)); color: #fff; }
+:root.mb4-th-candy :is(.mb4-glb > i, .mb4-bar-t) { border-color: transparent; background: color-mix(in srgb, var(--mb-ink) 10%, transparent); border-radius: 999px; }
+:root.mb4-th-candy :is(.mb4-glb > i > b, .mb4-bar-t > i) { background: linear-gradient(90deg, color-mix(in srgb, var(--mb-accent) 60%, #ffffff), var(--mb-accent)); border-radius: 999px; }
+:root.mb4-th-candy .mb4-glr + .mb4-glr { border-top-style: solid; border-top-color: color-mix(in srgb, #ffffff 50%, transparent); }
+
+/* ── 게임형: chunky pixel outlines, square corners, bright fills, a pixel font when one is on the computer or online ── */
+:root.mb4-th-game :is(.mb4-ui, .mb4-pop) {
+    --mb-bw: 2.5px; --mb-r1: 0px; --mb-r2: 0px;
+    --mb-fill: color-mix(in srgb, var(--mb-accent) 45%, var(--mb-surface));
+    --mb-fill-2: color-mix(in srgb, var(--mb-accent) 75%, var(--mb-surface));
+    --mb-gold-fill: #f7c948; --mb-bad-fill: #ff6b6b; --mb-good-fill: #5ad17a;
+    --mb-sh: var(--mb-ink);
+    font-family: 'Galmuri11', 'Galmuri9', 'DungGeunMo', var(--mb4-font, monospace);
+}
+:root.mb4-th-game :is(#mb4-panel, .mb4-gl, .mb4-dkrow, #mb4-win, .mb4-pmenu, .mb4-sec, .mb4-chipbtn, .mb4-btn) { border-radius: 0 !important; box-shadow: 3px 3px 0 var(--mb-ink) !important; image-rendering: pixelated; }
+:root.mb4-th-game .mb4-dki-c { border-radius: 0; border-width: 2.5px; box-shadow: 2px 2px 0 var(--mb-ink); background: color-mix(in srgb, var(--mb-accent) 18%, var(--mb-surface)); }
+:root.mb4-th-game .mb4-dki:nth-child(4n+1) .mb4-dki-c { background: color-mix(in srgb, #ffd166 55%, var(--mb-surface)); }
+:root.mb4-th-game .mb4-dki:nth-child(4n+2) .mb4-dki-c { background: color-mix(in srgb, #06d6a0 45%, var(--mb-surface)); }
+:root.mb4-th-game .mb4-dki:nth-child(4n+3) .mb4-dki-c { background: color-mix(in srgb, #4cc9f0 45%, var(--mb-surface)); }
+:root.mb4-th-game .mb4-dki:nth-child(4n) .mb4-dki-c { background: color-mix(in srgb, #f72585 35%, var(--mb-surface)); }
+:root.mb4-th-game .mb4-dki.on .mb4-dki-c { outline: 2.5px solid var(--mb-ink); outline-offset: 2px; }
+:root.mb4-th-game :is(.mb4-glb > i, .mb4-bar-t) { height: 9px; border-width: 2px; border-radius: 0; }
+:root.mb4-th-game :is(.mb4-glb > i > b, .mb4-bar-t > i) { background: repeating-linear-gradient(90deg, #5ad17a 0 6px, color-mix(in srgb, #5ad17a 70%, #000) 6px 8px); }
+:root.mb4-th-game .mb4-glb.mid > i > b { background: repeating-linear-gradient(90deg, #f7c948 0 6px, color-mix(in srgb, #f7c948 70%, #000) 6px 8px); }
+:root.mb4-th-game .mb4-glb.bad > i > b { background: repeating-linear-gradient(90deg, #ff6b6b 0 6px, color-mix(in srgb, #ff6b6b 70%, #000) 6px 8px); }
+:root.mb4-th-game .mb4-glr + .mb4-glr { border-top: 2px dotted var(--mb-ink); }
+:root.mb4-th-game .mb4-chg { border-radius: 0; }
+
+/* ── 미니멀: no outlines, no shadows, less to read (no names under the icons, no icons in the rows) ── */
+:root.mb4-th-min :is(.mb4-ui, .mb4-pop) { --mb-bw: 0px; --mb-sh: transparent; --mb-r2: 14px; }
+:root.mb4-th-min :is(#mb4-panel, .mb4-gl, .mb4-dkrow, #mb4-win, .mb4-pmenu) { border: 0 !important; box-shadow: 0 1px 3px color-mix(in srgb, var(--mb-ink) 10%, transparent) !important; }
+:root.mb4-th-min .mb4-dki > small, :root.mb4-th-min .mb4-glr > .mb4-li, :root.mb4-th-min .mb4-glb > small { display: none; }
+:root.mb4-th-min .mb4-dki { width: 36px; }
+:root.mb4-th-min .mb4-dki-c { border: 0; background: transparent; }
+:root.mb4-th-min .mb4-dki:hover .mb4-dki-c, :root.mb4-th-min .mb4-dki.on .mb4-dki-c { background: var(--mb-tint); box-shadow: none; }
+:root.mb4-th-min .mb4-glr { min-height: 26px; padding: 2px 10px; }
+:root.mb4-th-min .mb4-glr + .mb4-glr { border-top: 0; }
+:root.mb4-th-min :is(.mb4-glb > i, .mb4-bar-t) { height: 4px; border: 0; background: var(--mb-tint); }
+:root.mb4-th-game .mb4-dkrow { padding-bottom: 7px; }
+:root.mb4-th-game .mb4-dki > small { font-size: calc(9px * var(--mb-k, 1)); line-height: 1.3; letter-spacing: -0.02em; }
+:root.mb4-th-game .mb4-dki { gap: 6px; }

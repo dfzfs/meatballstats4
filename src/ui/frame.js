@@ -1,45 +1,16 @@
-// What is visible in the chat itself: a slim status strip above the input box, and small labels under each
-// reply showing what was written down for it. Fetched with the first app that is switched on, removed with the last.
+// What is visible around the chat: the edge panel (src/ui/panel.js), and small labels under each reply showing what
+// was written down for it. Mounted while the master switch is on.
 // Message text is never touched: labels are our own element next to it.
 import { cfg } from '../st/host.js';
 import { esc } from '../core/text.js';
+import { chipHtml } from './ico.js';
+import { chipThing } from './bigico.js';
+import { watchTheme } from '../st/look.js';
+const unwatchTheme = () => watchTheme(false);
 
-let E = null, watcher = null, timer = null;
+let E = null, watcher = null, timer = null, panel = null, panelLoading = null;
 const later = () => { clearTimeout(timer); timer = setTimeout(draw, 120); };
 const open = (view) => document.dispatchEvent(new CustomEvent('mb4:open', { detail: { view } }));
-
-function strip() {
-    let el = document.getElementById('mb4-hud');
-    const on = cfg().hud !== false && !E.paused();
-    if (!on) { el?.remove(); return; }
-    const pills = [];
-    const S = E.states();
-    for (const app of E.reg.list()) {
-        if (!app.hud) continue;
-        try { let n = 0; for (const t of app.hud(S[app.id], E.envOf(app.id)) ?? []) if (t) pills.push(`<button class="mb4-h" data-view="app:${app.id}" data-pk="${app.id}:${n++}">${esc(t)}</button>`); } catch (e) { /* optional */ }
-    }
-    const html = `<button class="mb4-h mb4-h-home" data-view="home" aria-label="미트볼 열기">😼</button>${pills.join('')}${E.busy ? '<span class="mb4-h mb4-h-busy">읽는 중…</span>' : ''}`;
-    if (!el) {
-        const anchor = document.getElementById('form_sheld') ?? document.getElementById('send_form');
-        if (!anchor?.parentElement) return;
-        el = document.createElement('div');
-        el.id = 'mb4-hud';
-        // 😼 pressed long (or right-clicked): the whole note that goes with the next reply, at a glance
-        let lp = 0, was = false;
-        el.addEventListener('click', (e) => { if (was) { was = false; return; } const b = e.target.closest('[data-view]'); if (b) open(b.dataset.view); });
-        el.addEventListener('pointerdown', (e) => { const h = e.target.closest('.mb4-h-home'); clearTimeout(lp); if (h) lp = setTimeout(() => { was = true; glance(h); }, 480); });
-        for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(ev, () => clearTimeout(lp));
-        el.addEventListener('contextmenu', (e) => { const h = e.target.closest('.mb4-h-home'); if (h) { e.preventDefault(); clearTimeout(lp); glance(h); } });
-        anchor.parentElement.insertBefore(el, anchor);
-    }
-    if (el.dataset.h !== html) {
-        // a pill whose words changed since the last drawing blinks once (never on the first drawing or a chat switch)
-        const before = el.dataset.h ? new Map([...el.querySelectorAll('[data-pk]')].map((b) => [b.dataset.pk, b.textContent])) : null;
-        el.innerHTML = html; el.dataset.h = html;
-        if (before && el.dataset.chat === chatKey()) for (const b of el.querySelectorAll('[data-pk]')) if (before.get(b.dataset.pk) !== b.textContent) b.classList.add('mb4-h-new');
-        el.dataset.chat = chatKey();
-    }
-}
 const chatKey = () => { try { return String(globalThis.SillyTavern?.getContext?.().getCurrentChatId?.() ?? ''); } catch (e) { return ''; } };
 
 function labels() {
@@ -47,11 +18,13 @@ function labels() {
     if (!chat) return;
     const on = cfg().chips !== false;
     const byIndex = on ? new Map(E.log().map((e) => [e.i, e])) : new Map();
-    for (const mes of chat.querySelectorAll('.mes[mesid]')) {
+    const mesList = [...chat.querySelectorAll('.mes[mesid]')];
+    for (const mes of mesList) {
         const entry = byIndex.get(Number(mes.getAttribute('mesid')));
         let box = mes.querySelector(':scope .mb4-msg');
         const chips = entry ? E.chips(entry) : [];
-        const html = chips.map((c, n) => `<span class="mb4-mc${c.hold ? ' mb4-mc-hold' : ''}${chips.length > 5 && n >= 4 && !c.hold ? ' mb4-mc-x' : ''}" role="button" data-n="${n}">${esc(c.text)}</span>`).join('') + (chips.length > 5 ? `<span class="mb4-mc mb4-mc-more" role="button">+${chips.length - 4}</span>` : '') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
+        // one small line «변화 n ▸»; a tap unfolds the labels. A label that waits for a yes · no (❓) and «못 읽음» stay in view.
+        const html = (chips.length ? `<span class="mb4-mc mb4-mc-sum" role="button" aria-label="변화 ${chips.length}개 펼치기">변화 ${chips.length} <i aria-hidden="true">▸</i></span>` : '') + chips.map((c, n) => `<span class="mb4-mc${c.hold ? ' mb4-mc-hold' : ''}" role="button" data-n="${n}">${(cfg().icons !== 'emoji' && chipThing(c.text)) || chipHtml(c.text, c.app, E.reg.get(c.app)?.icon)}</span>`).join('') + (entry?.fail ? '<span class="mb4-mc mb4-mc-warn">⚠ 못 읽음</span>' : '');
         if (!html) { box?.remove(); continue; }
         if (!box) {
             const host = mes.querySelector('.mes_block') ?? mes;
@@ -59,13 +32,16 @@ function labels() {
             box.className = 'mb4-msg';
             box.addEventListener('click', (e) => {
                 e.stopPropagation();
-                if (e.target.closest('.mb4-mc-more')) { box.classList.toggle('mb4-msg-open'); return; }
+                if (e.target.closest('.mb4-mc-sum')) { box.classList.toggle('mb4-msg-show'); return; }
                 const chip = e.target.closest('.mb4-mc[data-n]'), i = Number(mes.getAttribute('mesid'));
                 if (chip) pop(chip, i, +chip.dataset.n); else pop(e.target.closest('.mb4-mc') ?? box, i, -1);
             });
-            host.append(box);
+            // 「미트볼 순간」 keeps ONE row of small chips under the newest reply: our label joins it there (first in the line)
+            const row = host.querySelector(':scope > .mbm-acts');
+            if (row) row.prepend(box); else host.append(box);
         }
         if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
+        box.dataset.n = String(chips.length);
     }
 }
 
@@ -115,40 +91,36 @@ function pop(anchor, i, n) {
     popEl = el;
 }
 
-function glance(anchor) {
-    closePop();
-    let n = { state: '', now: '', by: {}, held: [] };
-    try { if (!E.paused()) n = E.note(); } catch (e) { /* shown as empty */ }
-    const chars = (n.state + n.now).length, name = (id) => { const a = E.reg.get(id); return `${a?.icon ?? ''} ${a?.name ?? id}`; };
-    const rows = Object.entries(n.by ?? {}).map(([id, x]) => [id, [...x.state, ...x.now].join('').length]).filter(([, c]) => c > 0).sort((a, b) => b[1] - a[1]);
-    const el = document.createElement('div');
-    el.id = 'mb4-pop'; el.className = 'mb4-pop mb4-pop-wide';
-    el.innerHTML = `<div class="mb4-pop-h"><b>다음 답에 AI에게 가는 쪽지</b><small>${E.paused() ? '멈춤 중이라 아무것도 안 가요' : chars ? `${chars}자 · 약 ${Math.ceil(chars / 4)}토큰` : '지금은 보낼 게 없어요'}</small></div>
-        ${rows.length ? `<div class="mb4-pop-rows">${rows.map(([id, c]) => `<span><i>${esc(name(id))}</i><b>${c}</b></span>`).join('')}</div>` : ''}
-        ${(n.held ?? []).length ? `<div class="mb4-pop-note">⏳ 다음 답으로 밀림: ${n.held.map((id) => esc(name(id))).join(', ')}</div>` : ''}
-        ${chars ? `<pre>${esc([n.state, n.now].filter(Boolean).join('\n\n'))}</pre>` : ''}`;
-    document.body.append(el);
-    const r = anchor.getBoundingClientRect(), w = el.offsetWidth || 340, h = el.offsetHeight || 300;
-    el.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, r.left))}px`;
-    el.style.top = `${Math.max(8, r.top - h - 8)}px`;
-    const away = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !el.contains(e.target)) closePop(); };
-    const t = setTimeout(() => { document.addEventListener('click', away); document.addEventListener('keydown', away); }, 0);
-    popOff = () => { clearTimeout(t); document.removeEventListener('click', away); document.removeEventListener('keydown', away); };
-    popEl = el;
+// 🧷 the edge panel (src/ui/panel.js): fetched once, then drawn again on every change. It stays on the screen through
+// setting changes, chat switches and a pause; only 「패널 숨기기」 (or the master switch) takes it away.
+function edge() {
+    if (panel) { panel.draw(E); return; }
+    panelLoading ??= import('./panel.js').then((m) => { panel = m; if (E) panel.draw(E); }).catch((e) => { panelLoading = null; console.warn('[meatball] panel', e); });
 }
-
+// 🪄 「😼 미트볼」: on the screen <-> away (a narrow screen: the drawer out <-> in)
+export async function togglePanel() {
+    if (!panel) { try { panel = await import('./panel.js'); } catch (e) { return false; } }
+    if (!E) return false;
+    if (!panel.shown()) { panel.show(true); panel.setOpen(true); return true; }
+    if (panel.narrow()) { panel.setOpen(!panel.isOpen()); return true; }
+    panel.show(false); return false;
+}
 export function draw() {
     if (!E) return;
-    try { strip(); labels(); } catch (e) { console.warn('[meatball] strip', e); }
+    // each part on its own: a hiccup in one never takes the others off the screen
+    for (const part of [labels, edge]) { try { part(); } catch (e) { console.warn('[meatball] chat screen', part.name, e); } }
     // 🌐 screen translation of the strip and the labels (never the reply text itself); fetched only when picked
     const m = cfg().tr?.mode;
-    if (m === 'free' || m === 'ai') import('../st/tr.js').then((T) => { const h = document.getElementById('mb4-hud'); if (h) T.apply(h, E); document.querySelectorAll('.mb4-msg').forEach((b) => T.apply(b, E)); }).catch(() => {});
+    if (m === 'free' || m === 'ai') import('../st/tr.js').then((T) => { for (const h of document.querySelectorAll('#mb4-panel .mb4-pscroll, #mb4-corners')) T.apply(h, E); document.querySelectorAll('.mb4-msg').forEach((b) => T.apply(b, E)); }).catch(() => {});
 }
 
 export function mount(engine) {
     E = engine;
     if (!watcher) {
         document.addEventListener('mb4:update', later);
+        document.addEventListener('mb4:icons', later);
+        document.addEventListener('mb4:settings', later);
+        watchTheme(true, later);   // the SillyTavern theme changed: colours are painted again, then the panel is drawn again
         const chat = document.getElementById('chat');
         if (chat && typeof MutationObserver !== 'undefined') {
             // other tools and the application itself add, remove and re-render messages: redraw our labels after them
@@ -160,9 +132,12 @@ export function mount(engine) {
 }
 export function unmount() {
     document.removeEventListener('mb4:update', later);
+    document.removeEventListener('mb4:icons', later);
+    document.removeEventListener('mb4:settings', later);
+    panel?.unmount();
     watcher?.disconnect(); watcher = null;
     clearTimeout(timer); closePop();
-    document.getElementById('mb4-hud')?.remove();
+    document.getElementById('mb4-hud')?.remove(); unwatchTheme();
     document.querySelectorAll('.mb4-msg').forEach((el) => el.remove());
     E = null;
 }

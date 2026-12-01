@@ -19,7 +19,8 @@ export const BUILTIN = [
     { id: 'calendar', needs: [['scene', '이야기 날짜가 넘어가지 않아요']], icon: '📅', name: '달력', color: '#3a8ee6', cost: 'zero', desc: '이야기 속 날짜를 달력으로 보여 주고, 내가 표시한 날이 다가오면 AI에 알려 줘요.' },
     { id: 'map', icon: '🗺', name: '지도', color: '#2f9e7a', cost: 'zero', desc: '다녀온 곳을 노선도로 그려요. 누가 어디 있는지, 가는 길, 건물 안까지 보여 줘요. 장면이 적어 둔 걸 읽기만 해요.' },
     { id: 'stats', icon: '❤️', name: '수치', tab: '수치', color: '#ff6b6b', cost: 'low', desc: '체력 · 기운처럼 내가 정한 수치를 막대로 보여 주고, 낮아지면 AI가 그에 맞게 쓰게 해요.' },
-    { id: 'wallet', icon: '💰', name: '지갑', tab: '지갑', color: '#f4a261', cost: 'low', desc: '돈과 물건을 코드가 세어서, 없는 돈을 쓰거나 잃은 물건이 다시 나오지 않게 해요.' },
+    { id: 'wallet', icon: '💰', name: '지갑', tab: '지갑', color: '#f4a261', cost: 'low', desc: '돈만 코드가 세어서, 없는 돈을 쓰지 않게 해요. 물건은 🎒 가방이 따로 세요.' },
+    { id: 'bag', icon: '🎒', name: '가방', tab: '가방', color: '#c08552', cost: 'low', desc: '가진 물건을 칸으로 보여 주고, 잃은 물건이 다시 나오거나 없는 물건을 꺼내 쓰지 않게 해요.' },
     { id: 'life', needs: [['scene', '이야기 시간이 안 흘러서 허기 · 졸림이 줄지 않아요']], icon: '🧸', name: '생활', tab: '생활', color: '#f4978e', cost: 'low', desc: '시간이 흐르면 허기 · 졸림 · 청결 · 사람이 저절로 줄어요. 먹고 자고 씻고 누굴 만나면 다시 차요.' },
     // 지시
     { id: 'helper', icon: '😼', name: '도우미', color: '#f2a65a', cost: 'tap', desc: '미트볼 고양이에게 말로 시켜요. 고칠 걸 말하면 먼저 보여 주고 확인하면 고쳐요. 기능 질문에도 답해요.' },
@@ -55,7 +56,7 @@ export const SHELVES = [
         { id: 'cast', front: true, icon: '👥', name: '인물', color: '#4d908e', desc: '사람마다 소개 · 차림새 · 관계 · 호감 · 비밀 · 속마음을 한 장에', apps: ['people', 'look', 'bonds', 'heart', 'secrets', 'mind'] },
         { id: 'plan', icon: '📆', name: '일정', color: '#7a6ad8', desc: '공동 일정 안에 사람별 루틴. 달력과 약속도 같이 떠요', apps: ['schedule', 'calendar', 'todo'] },
         { id: 'map', apps: ['map'] },
-        { id: 'me', front: true, icon: '🙋', name: '나', color: '#ff6b6b', desc: '내 수치 · 지갑 · 생활 · 내가 만든 칸을 한 장에', apps: ['stats', 'wallet', 'life', 'custom'] },
+        { id: 'me', front: true, icon: '🙋', name: '나', color: '#ff6b6b', desc: '내 수치 · 지갑 · 가방 · 생활 · 내가 만든 칸을 한 장에', apps: ['stats', 'wallet', 'bag', 'life', 'custom'] },
     ] },
     { id: 'direct', icon: '🎬', name: '지시', hint: '이야기를 내 뜻대로', entries: [
         { id: 'helper', apps: ['helper'] },
@@ -86,6 +87,6 @@ export const GROUPS = SHELVES.map((s) => ({ id: s.id, name: s.name, hint: s.hint
 export const PRESETS = [
     { id: 'story', icon: '📖', name: '이야기만 편하게', desc: '가장 가볍게. 상황 요약만 적어 두고 되풀이를 막아요.', apps: ['lore', 'scene', 'people', 'echo', 'record', 'helper'] },
     { id: 'romance', icon: '💕', name: '연애 · 관계 중심', desc: '천천히 가까워지고, 비밀은 지켜요.', apps: ['lore', 'scene', 'people', 'bonds', 'secrets', 'look', 'mind', 'echo', 'record', 'helper'] },
-    { id: 'sim', icon: '🎒', name: '생활 · 모험 시뮬', desc: '돈 · 수치 · 생활 · 약속을 세고, 판정은 주사위로.', apps: ['lore', 'scene', 'people', 'wallet', 'stats', 'life', 'todo', 'calendar', 'schedule', 'map', 'dice', 'record', 'helper'] },
+    { id: 'sim', icon: '🎒', name: '생활 · 모험 시뮬', desc: '돈 · 수치 · 생활 · 약속을 세고, 판정은 주사위로.', apps: ['lore', 'scene', 'people', 'wallet', 'bag', 'stats', 'life', 'todo', 'calendar', 'schedule', 'map', 'dice', 'record', 'helper'] },
     { id: 'direct', icon: '🎬', name: '내가 감독', desc: '몰래 지시를 넣고, 선택지 · 장치로 이야기를 굴려요.', apps: ['lore', 'director', 'memo', 'secrets', 'echo', 'scene', 'choices', 'twist', 'record', 'helper'] },
 ];

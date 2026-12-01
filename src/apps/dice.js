@@ -39,8 +39,19 @@ export function parts(env) {
 const autoMod = (env) => (env.store.auto === false ? 0 : Math.max(-6, Math.min(6, parts(env).reduce((a, p) => a + p.n, 0))));
 const die = (n, tone) => `<svg class="mb4-die ${tone}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 92,27 92,73 50,96 8,73 8,27"/><polygon class="in" points="50,22 78,66 22,66"/><path d="M50 4 50 22M92 27 78 66M8 27 22 66M50 96 78 66M50 96 22 66M92 27 50 22M8 27 50 22M92 73 78 66M8 73 22 66"/><text x="50" y="58" text-anchor="middle">${n}</text></svg>`;
 
+// one roll with the difficulty and modifiers as they are set (the app's own button and the panel's «굴리기»)
+export function quickRoll(env, what = '') {
+    const st = env.store;
+    st.target ??= 12; st.mod ??= 0; st.hist = Array.isArray(st.hist) ? st.hist : [];
+    st.roll = { n: roll(20), mod: st.mod + autoMod(env), target: st.target, what: String(what ?? ''), parts: st.auto === false ? [] : parts(env) };
+    st.hist.push({ n: st.roll.n, mod: st.roll.mod, target: st.target, what: st.roll.what, day: env.peek?.('scene')?.day ?? null });
+    if (st.hist.length > 20) st.hist.shift();
+    return st.roll;
+}
+
 export default {
     api: 1,
+    quick: { roll: quickRoll },
     id: 'dice',
     name: '주사위',
     icon: '🎲',
@@ -84,7 +95,7 @@ export default {
         acts(el, {
             target: (t) => { st.target = +t; api.save(); api.redraw(); },
             mod: (m) => { st.mod = +m; api.save(); api.redraw(); },
-            roll: () => { st.roll = { n: roll(20), mod: st.mod + autoMod(env), target: st.target, what: val(el, '[data-f="what"]'), parts: st.auto === false ? [] : P }; st.hist.push({ n: st.roll.n, mod: st.roll.mod, target: st.target, what: st.roll.what, day: env.peek('scene')?.day ?? null }); if (st.hist.length > 20) st.hist.shift(); api.save(); api.redraw(); },
+            roll: () => { quickRoll(env, val(el, '[data-f="what"]')); api.save(); api.redraw(); },
             drop: () => { st.roll = null; api.save(); api.redraw(); },
             auto: (_v, b) => { st.auto = b.checked; api.save(); api.redraw(); },
             luck: () => { if (L && L.src === 'day') { st.luck = { day: L.day, d: roll(20) }; api.save(); api.redraw(); } },

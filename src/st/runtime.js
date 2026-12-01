@@ -6,6 +6,7 @@ import { checkDef, API } from '../core/registry.js';
 import { ctx, cfg, saveCfg, store, saveChat, holdSaves, names, cardKey, hasChat, toast, KEY, VERSION } from './host.js';
 import { fingerprint, isReply, body, hasTail, withTail } from '../core/text.js';
 import { BUILTIN } from '../apps/catalog.js';
+import { hideDrawn } from './tailhide.js';
 
 const IN_CHAT = 1, SYSTEM = 0;
 const SLOT = { state: { key: `${KEY}_state`, depth: 1 }, now: { key: `${KEY}_now`, depth: 0 } };
@@ -108,6 +109,14 @@ const host = {
     put(slot, text) { const s = SLOT[slot]; try { ctx().setExtensionPrompt(s.key, text || '', IN_CHAT, s.depth, false, SYSTEM); } catch (e) { console.warn('[meatball] could not place the note', e); } },
     changed() { try { document.dispatchEvent(new CustomEvent('mb4:update')); } catch (e) { /* no page */ } },
     gen: () => Q.gen ?? '',
+    // 📌 고정 명단 starts from these in a new chat: the card's own character, or every member of the group
+    cast() {
+        try {
+            const c = ctx();
+            if (c.groupId) { const g = (c.groups ?? []).find((x) => x.id === c.groupId); const L = (g?.members ?? []).map((av) => (c.characters ?? []).find((ch) => ch.avatar === av)?.name).filter(Boolean); if (L.length) return L; }
+            return c.name2 ? [c.name2] : [];
+        } catch (e) { return []; }
+    },
     classify: (prompt) => model(prompt, ROOM, 0.2),
     // a tap call that only needs a few lines gets a smaller ceiling (still roomy for a model that thinks first)
     ask: (prompt, max) => model(prompt, cfg().tapRoom !== 'big' && Number(max) > 0 && Number(max) <= 600 ? 4096 : ROOM, 0.9),
@@ -153,6 +162,7 @@ export function syncTails({ mode = 'new' } = {}) {
     try { words = engine.tails(); } catch (e) { return 0; }
     const { put, marked } = tailPlan({ chat, words, done: (st.tl ??= {}), mode, recent: RECENT, skipLast: writing() });
     for (const { i, text } of put) { setText(chat[i], withTail(chat[i].mes, text)); try { c.updateMessageBlock?.(i, chat[i]); } catch (e) { /* drawn again with the chat */ } }
+    if (put.length) unshow();
     if (put.length || marked) saveChat();
     return put.length;
 }
@@ -172,6 +182,19 @@ export function clearTails() {
     });
     if (n) saveChat();
     return n;
+}
+// the drawn copy never shows the block, with or without the regex rule (src/st/tailhide.js); looked at after every draw
+let unshowT = null, unshowOn = false;
+export function unshow(now = false) {
+    if (now) { try { return hideDrawn(ctx().chat ?? []); } catch (e) { return 0; } }
+    clearTimeout(unshowT); unshowT = setTimeout(() => unshow(true), 40); unshowT?.unref?.();
+    return 0;
+}
+function watchDrawn() {
+    if (unshowOn) return;
+    const es = ctx().eventSource, E = ctx().event_types ?? {}, late = () => { unshow(); setTimeout(() => unshow(true), 600)?.unref?.(); };
+    for (const ev of [E.CHARACTER_MESSAGE_RENDERED, E.MESSAGE_UPDATED, E.MESSAGE_SWIPED, E.MESSAGE_EDITED, E.MORE_MESSAGES_LOADED, E.CHAT_CHANGED]) if (ev) es?.on?.(ev, late);
+    unshowOn = true;
 }
 host.afterRead = (o) => syncTails({ mode: o?.old ? 'old' : 'new' });
 // our saves wait while a reply is being written and for a moment after the application saved it (see host.saveChat)
@@ -366,9 +389,10 @@ async function chrome(on) {
     } catch (e) { console.warn('[meatball] status strip failed', e); }
 }
 export const redrawFrame = () => frame?.draw();
+export const togglePanel = async () => { frame ??= await import('../ui/frame.js'); return frame.togglePanel(); };
 function settle() {
     listen(cfg().on && engine.reg.size > 0);
-    chrome(cfg().on && engine.reg.size > 0);
+    chrome(cfg().on);   // the panel is the way to the apps, so it is there even before the first app is switched on
     if (engine.reg.size) { engine.touch(); engine.refresh(); kick(); } else engine.clear();
     host.changed();
 }
@@ -402,6 +426,7 @@ function publish() {
         paused: () => engine.paused(),
         has: (id) => engine.reg.has(id),
         state: (id) => engine.state(id),
+        conpack: () => cfg().conpack === true,
     });
 }
 
@@ -409,11 +434,14 @@ const MOVED_IN = ['map', 'life', 'mind', 'choices', 'contacts', 'fortune', 'musi
 export async function boot() {
     publish();
     // these were separately installed apps (on unless switched off); now built in. Whoever already used Meatball keeps them as they were, once.
+    // 4.24: things moved out of 💰 지갑 into 🎒 가방 — whoever had the wallet on gets the bag on too, once
+    if (appCfg('wallet').on === true && appCfg('bag').on === undefined) { appCfg('bag').on = true; saveCfg(); }
     if (!cfg().merged) { if (cfg().asked) for (const id of MOVED_IN) if (appCfg(id).on === undefined) appCfg(id).on = true; cfg().merged = 1; saveCfg(); }
     for (const a of BUILTIN) if (appCfg(a.id).on === true) { const def = await loadBuiltin(a.id).catch(() => null); if (def) plug(def); }
     for (const def of EXT.values()) if (isOn(def.id) && !engine.reg.has(def.id)) plug(def);   // switched back on after a master-off
     openQueue();
     tailRegex();
+    watchDrawn(); unshow();
     settle();
     if (hasChat()) carry().finally(() => { engine.touch(); engine.refresh(); host.changed(); try { syncTails({ mode: 'old' }); } catch (e) { /* next time */ } });
 }

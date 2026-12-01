@@ -55,12 +55,15 @@ export function brokenKind(answer) {
 // An app's check may also answer 'hold': the line is plausible but too big to take on trust (a month gone in one
 // reply, twenty times the money). It is kept aside (`held`) until the person says yes or no; nothing is counted meanwhile.
 // `states` (optional): the ledger before this reply — a check sees its own app's state as env.state.
-export function validate(parsed, { reg, text, reply = null, envOf = () => ({}), states = null }) {
+export function validate(parsed, { reg, text, reply = null, envOf = () => ({}), states = null, allow = null, skipped = null }) {
     const kept = [], dropped = [...parsed.dropped], held = [];
+    let off = 0;
     for (const ln of parsed.lines) {
         const app = reg.ownerOf(ln.k);
         try { ln.v = meToUser(ln.k, ln.v, envOf(reg.ownerOf(ln.k)?.id)?.user ?? ''); } catch (e) { /* keep as written */ }
         if (ln.v == null) continue;
+        // 📌 고정 명단: a line about someone who is not on the roster is not kept anywhere (not even among the dropped)
+        if (allow && app) { let v = ln.v; try { v = allow(ln.k, ln.v); } catch (e) { v = ln.v; } if (v == null) { off++; continue; } ln.v = v; }
         const raw = `${ln.k}: ${ln.v}`;
         if (!app) { dropped.push({ raw, why: 'key-off', ...(ln.n != null ? { n: ln.n } : {}) }); continue; }
         const kd = app.keys.find((k) => k.id === ln.k);
@@ -72,5 +75,6 @@ export function validate(parsed, { reg, text, reply = null, envOf = () => ({}), 
         if (ln.n != null) rec.n = ln.n;
         (hold ? held : kept).push(rec);
     }
+    if (off && skipped) { try { skipped(off); } catch (e) { /* a count only */ } }
     return { kept, dropped, held };
 }

@@ -2,12 +2,17 @@
 import { nowBy } from '../core/plan.js';
 import { tick as clockTick, newClock } from '../core/clock.js';
 import { geoPrompt, parseGeo, geoText, matcher } from '../ui/mapgeo.js';
-import { elevSVG, buildFloors, ELEV_CSS } from '../ui/elev.js';
-import { bandsOf, zonesView, zoneView, faceOf, iconOf, BOARD_CSS } from '../ui/board.js';
+import * as big from '../ui/bigico.js';
+import { li } from '../ui/lico.js';
+import * as CM from '../ui/citymap.js';
+import { take as takeFocus } from '../ui/mapfocus.js';
 //
-// 🗺 Map — the second generation's map, carried over: places are stations, the ways between them are lines
-// (coloured, bent at 45°), people are pins, a tapped place shows the way there, who is there, its rooms as a
-// lift panel, a photo and a note. Drawing only: no key of its own, no model call, nothing sent to any model.
+// 🗺 Map (4.23, drawn again from nothing): two levels, switched by 「전체」 / 「<여기> 안」.
+//   전체 — a flat street grid: every place is a badge on its own block (it keeps that block for ever; new places take
+//          the nearest free block where they belong and the grid grows — src/ui/citymap.js), districts are tinted
+//          groups of blocks, far places leave at the edge on a dashed way with the vehicle and the time, a numbered legend.
+//   안   — the building as a floor plan: floors side by side, rooms as coloured zones, a star where I am.
+// Drawing only: opening or looking at the map never calls a model (only the 「지리 분석」 button does, once, when pressed).
 // It WATCHES what 🧭 Scene records (loc · with · time), so its history is folded from the chat like every other
 // record: swipe, delete or edit a reply and the map follows.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -91,7 +96,7 @@ function reduce(S, { k, v, i }) {
         }
         P.last = S.day; P.i = i;
         S.room = clip(st.room, 60);
-        if (S.room) { P.rooms[S.room] = (P.rooms[S.room] ?? 0) + 1; const ks = Object.keys(P.rooms); if (ks.length > 12) delete P.rooms[ks[0]]; }
+        if (S.room) { P.rooms[S.room] = (P.rooms[S.room] ?? 0) + 1; const ks = Object.keys(P.rooms); if (ks.length > 40) delete P.rooms[ks[0]]; }
         return;
     }
     if (k === 'with') {
@@ -111,144 +116,7 @@ function reduce(S, { k, v, i }) {
     }
 }
 
-// ═════ drawing: carried over from the second generation's metro.js ═════
-const LINE_COLORS = ['#e5484d', '#2f7de1', '#2fa56b', '#f08c2e', '#8b5bd6', '#16a3a8', '#d6409f', '#8d6e4f', '#6c7a89', '#c2a000'];
-const STEP = 12;
-// map coordinates snapped to a grid (a taken cell -> the nearest free one)
-function linePos(flatPos) {
-    const used = new Set(), out = new Map();
-    for (const [k, o] of flatPos) {
-        const fx = o.x / STEP, fy = o.y / STEP;
-        let best = null;
-        for (let r = 0; r < 6 && !best; r++) {
-            for (let gx = Math.round(fx) - r; gx <= Math.round(fx) + r; gx++) for (let gy = Math.round(fy) - r; gy <= Math.round(fy) + r; gy++) {
-                if (used.has(`${gx},${gy}`)) continue;
-                const d = Math.hypot(gx - fx, gy - fy);
-                if (!best || d < best.d) best = { gx, gy, d };
-            }
-        }
-        best ??= { gx: Math.round(fx), gy: Math.round(fy) };
-        used.add(`${best.gx},${best.gy}`);
-        out.set(k, { x: best.gx * STEP, y: best.gy * STEP });
-    }
-    return out;
-}
-// one stretch of line: straight, then a 45° bend with a rounded corner
-function octSeg(a, b) {
-    const dx = b.x - a.x, dy = b.y - a.y, ax = Math.abs(dx), ay = Math.abs(dy), sx = Math.sign(dx), sy = Math.sign(dy);
-    if (!ax || !ay || Math.abs(ax - ay) < 0.01) return { d: `M${R(a.x)} ${R(a.y)}L${R(b.x)} ${R(b.y)}`, da: Math.atan2(dy, dx), db: Math.atan2(-dy, -dx) };
-    const dg = Math.min(ax, ay), m = ax > ay ? { x: b.x - sx * dg, y: a.y } : { x: a.x, y: b.y - sy * dg };
-    const l1 = Math.hypot(m.x - a.x, m.y - a.y), l2 = Math.hypot(b.x - m.x, b.y - m.y), r = Math.min(3, l1 * 0.6, l2 * 0.6);
-    const p1 = { x: m.x - ((m.x - a.x) / l1) * r, y: m.y - ((m.y - a.y) / l1) * r };
-    const p2 = { x: m.x + ((b.x - m.x) / l2) * r, y: m.y + ((b.y - m.y) / l2) * r };
-    return {
-        d: `M${R(a.x)} ${R(a.y)}L${R(p1.x)} ${R(p1.y)}Q${R(m.x)} ${R(m.y)} ${R(p2.x)} ${R(p2.y)}L${R(b.x)} ${R(b.y)}`,
-        da: Math.atan2(m.y - a.y, m.x - a.x), db: Math.atan2(m.y - b.y, m.x - b.x),
-    };
-}
-// ways gathered into lines: start at an end station and keep going as straight as possible -> one colour per line
-function lineEdges(pairs, pos) {
-    const adj = new Map(), unused = new Map(pairs.map((e) => [e.key, e]));
-    const add = (n, to, e) => { if (!adj.has(n)) adj.set(n, []); adj.get(n).push({ to, e }); };
-    for (const e of pairs) { add(e.a, e.b, e); add(e.b, e.a, e); }
-    const left = (n) => adj.get(n).filter((x) => unused.has(x.e.key));
-    const lineOf = new Map(); let li = 0;
-    for (;;) {
-        const ns = [...adj.keys()].filter((n) => left(n).length);
-        if (!ns.length) break;
-        let cur = ns.find((n) => left(n).length % 2 === 1) ?? ns[0], prev = null;
-        for (;;) {
-            const opts = left(cur); if (!opts.length) break;
-            const p = pos.get(cur);
-            const turn = (x) => { if (!prev) return 0; const q = pos.get(x.to), a1 = Math.atan2(p.y - prev.y, p.x - prev.x), a2 = Math.atan2(q.y - p.y, q.x - p.x); return Math.abs(Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1))); };
-            const nx = opts.reduce((m, x) => (turn(x) < turn(m) ? x : m), opts[0]);
-            unused.delete(nx.e.key); lineOf.set(nx.e.key, li); prev = p; cur = nx.to;
-        }
-        li++;
-    }
-    const dirs = new Map(), lines = new Map(), colorOf = new Map(); let base = '', top = '';
-    const note = (m, k, v) => { if (!m.has(k)) m.set(k, []); m.get(k).push(v); };
-    for (const e of pairs) {
-        const s = octSeg(pos.get(e.a), pos.get(e.b)), n = lineOf.get(e.key), c = LINE_COLORS[n % LINE_COLORS.length];
-        colorOf.set(e.key, c);
-        note(dirs, e.a, s.da); note(dirs, e.b, s.db); note(lines, e.a, n); note(lines, e.b, n);
-        base += `<path class="ln ${e.unk ? 'unk' : ''}" style="--c:${c}" d="${s.d}"/>`;
-        if (e.route) top += `<path class="ln route" d="${s.d}"/>`;
-    }
-    return { svg: base + top, dirs, lines, lineOf, colorOf };
-}
-// 📍 people pin: a bubble above the station (four faces, then +n)
-function pinBubble(cx, tipY, list) {
-    if (!list?.length) return '';
-    const shown = list.slice(0, 4), more = list.length - shown.length, n = shown.length + (more > 0 ? 1 : 0);
-    const w = n * 4.3 + 1.4, h = 5.6, x = cx - w / 2, y = tipY - 1.5 - h;
-    return `<g class="pins mb4-notr"><title>${esc(list.map((p) => p.name).join(', '))}</title><path class="tail" d="M${R(cx - 1.1)} ${R(y + h - 0.2)}L${R(cx)} ${R(tipY)}L${R(cx + 1.1)} ${R(y + h - 0.2)}z"/><rect x="${R(x)}" y="${R(y)}" width="${R(w)}" height="${h}" rx="2.8"/>
-        ${shown.map((p, i) => `<text class="pe" x="${R(x + 0.7 + 2.15 + i * 4.3)}" y="${R(y + 4.05)}">${esc(p.e)}</text>`).join('')}${more > 0 ? `<text class="pm" x="${R(x + 0.7 + 2.15 + shown.length * 4.3)}" y="${R(y + 3.75)}">+${more}</text>` : ''}</g>`;
-}
-// stations: the name tag goes to the side that crosses no line and no other tag
-const textW = (t) => { let w = 0; for (const ch of String(t)) w += ch.codePointAt(0) > 0x2000 ? 3.4 : 1.9; return w; };
-const hit = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
-function lineNodes(places, o) {
-    const taken = places.map((p) => { const q = o.pos.get(p.name); return [q.x - 3, q.y - 3, 6, 6]; });
-    const ext = [Infinity, Infinity, -Infinity, -Infinity], grow = (b) => { ext[0] = Math.min(ext[0], b[0]); ext[1] = Math.min(ext[1], b[1]); ext[2] = Math.max(ext[2], b[0] + b[2]); ext[3] = Math.max(ext[3], b[1] + b[3]); };
-    const svg = [...places].sort((a, b) => (o.pos.get(a.name).y - o.pos.get(b.name).y) || (o.pos.get(a.name).x - o.pos.get(b.name).x)).map((p) => {
-        const { x: cx, y: cy } = o.pos.get(p.name);
-        const here = p.name === o.here, isSel = o.sel === p.name;
-        const ls = [...new Set(o.net.lines.get(p.name) ?? [])], xfer = ls.length > 1;
-        const pins = o.pins?.(p) ?? [];
-        const ico = PLACE_KINDS[p.kind] ?? '📍', nm = clip(p.name, 13), txt = `${ico} ${nm}`, w = textW(txt) + 1;
-        const dirs = o.net.dirs.get(p.name) ?? [];
-        const cands = [['b', 0, 6.6, 'middle', Math.PI / 2], ['t', 0, -4.4, 'middle', -Math.PI / 2], ['r', 4.4, 1.15, 'start', 0], ['l', -4.4, 1.15, 'end', Math.PI]]
-            .filter((c) => !(pins.length && c[0] === 't'))
-            .map(([k, dx, dy, anchor, ang], i) => {
-                const box = [anchor === 'middle' ? cx - w / 2 : anchor === 'start' ? cx + dx : cx + dx - w, cy + dy - 3.1, w, 4.2];
-                const free = dirs.length ? Math.min(...dirs.map((d) => Math.abs(Math.atan2(Math.sin(d - ang), Math.cos(d - ang))))) : Math.PI;
-                return { k, dx, dy, anchor, box, score: Math.min(free, 1.6) - taken.filter((t) => hit(box, t)).length * 4 - i * 0.05 };
-            });
-        const lb = cands.reduce((m, c) => (c.score > m.score ? c : m), cands[0]);
-        taken.push(lb.box); grow(lb.box); grow([cx - 6, cy - (pins.length ? 12 : 6), 12, pins.length ? 18 : 12]);
-        const c = ls.length ? LINE_COLORS[ls[0] % LINE_COLORS.length] : 'var(--sub)';
-        const vis = p.visits, foot = vis === 0 ? 'new' : vis >= 5 ? 'v3' : vis >= 2 ? 'v2' : 'v1';   // 👣 footprints
-        const ord = o.order?.(p.name) ?? 0;
-        return `<g class="node ${here ? 'here' : ''} ${isSel ? 'sel' : ''} ${xfer ? 'xfer' : ''} ${foot}" style="--c:${c}" data-act="mapsel" data-v="${esc(p.name)}">${ord ? `<text class="ord mb4-notr" x="${R(cx + 3)}" y="${R(cy - 2.6)}">${ord}</text>` : ''}
-            <circle class="hitbox" cx="${cx}" cy="${cy}" r="5"/>${here ? `<circle class="ring" cx="${cx}" cy="${cy}" r="5.2"/>` : ''}${isSel ? `<circle class="halo" cx="${cx}" cy="${cy}" r="${xfer ? 4.3 : 3.8}"/>` : ''}
-            <circle class="stn" cx="${cx}" cy="${cy}" r="${xfer ? 2.9 : 2.3}"/>${here ? `<circle class="me" cx="${cx}" cy="${cy}" r="1.25"/>` : ''}
-            <text class="lb" x="${R(cx + lb.dx)}" y="${R(cy + lb.dy)}" style="text-anchor:${lb.anchor}"><tspan class="pi mb4-notr">${esc(ico)} </tspan><tspan class="pn" data-trc="place">${esc(nm)}</tspan>${p.floors.length ? `<tspan class="pf mb4-notr"> ${p.floors.length}칸</tspan>` : ''}</text>
-            ${pinBubble(cx, cy - 3.2, pins)}</g>`;
-    }).join('');
-    return { svg, ext };
-}
-// where each station goes: along its connections on a grid (right -> down -> up -> left -> diagonals)
-function layout(places, fixed = new Map()) {
-    const flat = new Map(), ns = [...[...fixed.keys()].filter((n) => places.some((p) => p.name === n)), ...places.map((p) => p.name).filter((n) => !fixed.has(n))], byN = new Map(places.map((p) => [norm(p.name), p]));
-    const adj = new Map(ns.map((n) => [n, new Set()]));
-    for (const p of places) for (const q of p.near ?? []) { const t = byN.get(norm(q)); if (t && t.name !== p.name) { adj.get(p.name).add(t.name); adj.get(t.name).add(p.name); } }
-    const used = new Set(), put = (n, gx, gy) => { flat.set(n, { x: gx * STEP, y: gy * STEP }); used.add(`${gx},${gy}`); };
-    const D = [[1, 0], [0, 1], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-    for (const [n, g] of fixed) if (ns.includes(n) && !used.has(`${g.gx},${g.gy}`)) put(n, g.gx, g.gy);
-    let col = fixed.size ? Math.max(...[...flat.values()].map((v) => v.x / STEP)) + 3 : 0;
-    const grown = new Set();
-    for (const start of ns) {
-        if (grown.has(start)) continue;
-        if (!flat.has(start)) put(start, col, 3);
-        const q = [start]; grown.add(start);
-        while (q.length) {
-            const cur = q.shift(), c = flat.get(cur), cx = c.x / STEP, cy = c.y / STEP;
-            for (const nb of adj.get(cur)) {
-                if (flat.has(nb)) continue;
-                const d = D.find(([dx, dy]) => !used.has(`${cx + dx * 2},${cy + dy * 2}`) && !used.has(`${cx + dx},${cy + dy}`)) ?? [1, 0];
-                let gx = cx + d[0] * 2, gy = cy + d[1] * 2; while (used.has(`${gx},${gy}`)) gx += 2;
-                put(nb, gx, gy); q.push(nb); grown.add(nb);
-            }
-        }
-        col = Math.max(...[...flat.values()].map((v) => v.x / STEP)) + 3;
-    }
-    const pos = linePos([...flat]);
-    const pairs = [], seen = new Set();
-    for (const [a, s] of adj) for (const b of s) { const k = pairKey(a, b); if (!seen.has(k)) { seen.add(k); pairs.push({ a, b, key: k }); } }
-    return { pos, pairs, adj };
-}
-// the shortest way from here to the chosen station (station names)
+// the shortest way over joined places: -> [from, …, to] ([] when there is none)
 function route(adj, from, to) {
     if (!from || !to || from === to || !adj.has(from)) return [];
     const prev = new Map([[from, null]]), q = [from];
@@ -256,17 +124,13 @@ function route(adj, from, to) {
     if (!prev.has(to)) return [];
     const out = []; for (let c = to; c; c = prev.get(c)) out.unshift(c); return out;
 }
-// rooms as floors: "2F office" "basement storage" "rooftop" sorted bottom to top, with the button label a lift would show
-const lvOf = (s) => { const t = String(s); if (/옥상|루프|roof/i.test(t)) return 999; const m = /(지하|basement|cellar|\bb)\s*(\d*)/i.exec(t); if (m) return -Number(m[2] || 1); const n = /(\d+)\s*(층|f\b|st floor|nd floor|rd floor|th floor)/i.exec(t) ?? /(?:floor|level)\s*(\d+)/i.exec(t); return n ? Number(n[1]) : /upstairs|위층|이층/i.test(t) ? 2 : 1; };
-const btnOf = (s) => { const k = lvOf(s); return k === 999 ? 'R' : k < 0 ? `B${-k}` : /(\d+)\s*(층|f\b|st floor|nd floor|rd floor|th floor)|(?:floor|level)\s*\d+|upstairs|위층|이층/i.test(s) ? String(k) : ''; };
-const floorsOf = (rooms) => rooms.map((name) => ({ name, k: lvOf(name), b: btnOf(name) })).sort((a, b) => a.k - b.k);
 
 // ═════ what the screen shows, worked out from the record + what the person set by hand ═════
-// st (this chat): kind{} note{} photo{} hide[] pins[]|null links[] cuts[] extra[]
+// st (this chat): kind{} note{} photo{} hide[] pins[]|null links[] cuts[] extra[] geo{} grid{} (the blocks: src/ui/citymap.js) far[]
 function model(S, env, st) {
     const hide = new Set(st.hide ?? []), cuts = new Set(st.cuts ?? []);
-    const all = Object.entries(S.P).map(([key, p]) => ({ key, name: p.name, area: p.area, visits: p.n, first: p.first, last: p.last, i: p.i, rooms: Object.keys(p.rooms), ppl: p.ppl, mood: p.mood ?? '' }));
-    for (const n of st.extra ?? []) if (!S.P[norm(n)]) all.push({ key: norm(n), name: n, area: st.extraArea?.[norm(n)] ?? '', visits: 0, first: 0, last: 0, i: -1, rooms: [], ppl: {} });
+    const all = Object.entries(S.P).map(([key, p]) => ({ key, name: p.name, area: p.area, visits: p.n, first: p.first, last: p.last, i: p.i, rooms: Object.keys(p.rooms), roomN: p.rooms, ppl: p.ppl, mood: p.mood ?? '' }));
+    for (const n of st.extra ?? []) if (!S.P[norm(n)]) all.push({ key: norm(n), name: n, area: st.extraArea?.[norm(n)] ?? '', visits: 0, first: 0, last: 0, i: -1, rooms: [], roomN: {}, ppl: {} });
     const places = all.filter((p) => !hide.has(p.key) || p.key === S.cur);
     const byKey = new Map(places.map((p) => [p.key, p]));
     const link = (a, b) => { const A = byKey.get(a), B = byKey.get(b); if (A && B && A !== B && !cuts.has(pairKey(a, b))) { if (!(A.near ??= []).includes(B.name)) A.near.push(B.name); if (!(B.near ??= []).includes(A.name)) B.near.push(A.name); } };
@@ -275,7 +139,7 @@ function model(S, env, st) {
     // "near" lines 🧭 Scene recorded: "Place — beside: Place" joins two stations when both are on the map
     const near = env.peek?.('scene')?.near ?? {};
     for (const [a, b] of Object.entries(near)) { const A = norm(a), B = [...byKey.keys()].find((k) => k !== A && k.length >= 3 && norm(b).includes(k)); if (byKey.has(A) && B) link(A, B); }
-    for (const p of places) { p.near ??= []; p.kind = PLACE_KINDS[st.kind?.[p.key]] ? st.kind[p.key] : guessKind(p.name); p.floors = floorsOf(p.rooms); }
+    for (const p of places) { p.near ??= []; p.kind = PLACE_KINDS[st.kind?.[p.key]] ? st.kind[p.key] : guessKind(p.name); }
     // people: here now = whoever 🧭 Scene says is present; elsewhere = where each was last seen
     const gone = env.peek?.('people')?.list ?? {}, face = env.face ?? (() => '🙂');
     const inC = env.kit?.inCast ? env.kit.inCast(env) : () => true, me0 = String(env.user ?? '').trim();
@@ -288,84 +152,236 @@ function model(S, env, st) {
     for (const [n, s] of Object.entries(S.seen)) if (n !== me && !S.with.includes(n) && !gone[n]?.gone && pinOK(n)) push(s.at, { e: face(n), name: n, why: '마지막으로 본 곳', now: false });
     return { places, byKey, at, everyone: [...everyone].filter((n) => !gone[n]?.gone && (n === me0 || inC(n))), hidden: all.filter((p) => hide.has(p.key) && p.key !== S.cur), near };
 }
+// the whole picture the screen is drawn from: the record + the geography look + the blocks (st.grid grows here, never reshuffles)
+// -> { M, G, find, cur, fresh (the grid changed and should be saved), adj, howOf(a, b), far: [..], grid, B }
+function scene(S, env, st) {
+    const M = model(S, env, st), G = st.geo ?? null, find = G ? matcher(G) : null;
+    if (G) {
+        // its zones become the districts, its places join (dashed until visited), its ways join places
+        const recOf = new Map();
+        for (const p of M.places) { const g = find(p.name); if (g && !recOf.has(g.name)) recOf.set(g.name, p); if (g && !p.area) p.area = g.zone; if (g && PLACE_KINDS[g.kind] && !st.kind?.[p.key]) p.kind = g.kind; }
+        for (const g of G.places) if (!recOf.has(g.name)) { const p = { key: norm(g.name), name: g.name, area: g.zone, visits: 0, first: 0, last: 0, i: 1e9, rooms: [], roomN: {}, ppl: {}, near: [], kind: PLACE_KINDS[g.kind] ? g.kind : guessKind(g.name), mood: '', heard: true }; if (!M.byKey.has(p.key) && !(st.hide ?? []).includes(p.key)) { M.places.push(p); M.byKey.set(p.key, p); recOf.set(g.name, p); } }
+        for (const l of G.links) { const A = recOf.get(find(l.a)?.name), B = recOf.get(find(l.b)?.name); if (A && B && A !== B && !(st.cuts ?? []).includes(pairKey(A.key, B.key))) { if (!A.near.includes(B.name)) A.near.push(B.name); if (!B.near.includes(A.name)) B.near.push(A.name); } }
+    }
+    const zoneNote = new Map((G?.zones ?? []).map((z) => [norm(z.name), z.note ?? '']));
+    const hows = (p) => (G?.links ?? []).filter((l) => { const a = norm(find(l.a)?.name ?? l.a), b = norm(find(l.b)?.name ?? l.b), g = norm(find(p.name)?.name ?? p.name); return a === g || b === g; }).map((l) => CM.transportOf(l.how));
+    for (const p of M.places) {
+        const g = G ? find(p.name) : null;
+        p.gx = g?.x ?? null; p.gy = g?.y ?? null; p.gnote = g?.note ?? '';
+        p.tree = CM.treeOf(p.roomN, g?.floors ?? [], st.tree?.[p.key]); p.inside = p.tree.campus || p.tree.yard.length > 0;
+        p.terrain = CM.terrainOf(p.name);
+        // far: said by hand, or every known way there is by ship · train · plane, or its district is noted as far away
+        const H = hows(p);
+        p.far = p.key !== S.cur && ((st.far ?? []).includes(p.key) || (!(st.near ?? []).includes(p.key) && ((!p.visits && H.length > 0 && H.every((t) => t.far)) || FAR_RE.test(zoneNote.get(norm(p.area)) ?? '') || FAR_RE.test(p.gnote))));
+    }
+    // a far place that already has a block keeps it (nothing ever moves); the place the story is in is never «far»
+    const grid = st.grid && st.grid.v === 1 ? st.grid : CM.newGrid(), before = JSON.stringify(grid);
+    for (const p of M.places) if (grid.at[p.key]) p.far = false;
+    const order = M.places;   // as first met: the record's own order, then what was put in by hand, then what was only heard of
+    const keyOfName = new Map(M.places.map((p) => [p.name, p.key]));
+    CM.assign(grid, order.map((p) => ({ key: p.key, area: p.area, gx: p.gx, gy: p.gy, near: p.near.map((n) => keyOfName.get(n)).filter(Boolean), far: p.far })));
+    // where the middle of everything on the grid is on the geography square (a far place's direction is measured from it)
+    const on = M.places.filter((p) => !p.far && p.gx != null), mx = on.length ? on.reduce((a, p) => a + p.gx, 0) / on.length : 4.5, my = on.length ? on.reduce((a, p) => a + p.gy, 0) / on.length : 4.5;
+    for (const p of M.places) if (p.far) p.side = CM.farSide(grid, p.key, p.gx != null ? [p.gx - mx, p.gy - my] : null);
+    st.grid = grid;
+    const adj = new Map(M.places.map((p) => [p.name, new Set()])), byNm = new Map(M.places.map((p) => [norm(p.name), p.name]));
+    for (const p of M.places) for (const q of p.near) { const b = byNm.get(norm(q)); if (b && b !== p.name) { adj.get(p.name).add(b); adj.get(b).add(p.name); } }
+    const howOf = (a, b) => linkHow(G, find, a, b);
+    return { M, G, find, cur: M.byKey.get(S.cur) ?? null, fresh: JSON.stringify(grid) !== before, adj, howOf, grid, compass: M.places.some((p) => p.gx != null) };
+}
+const FAR_RE = /먼 |멀리|멀다|바다 건너|다른 (?:마을|도시|나라|섬)|외딴|\bfar\b|far away|overseas|another (?:town|city|island)/i;
 
 const TOD_KO = { dawn: '새벽', morning: '아침', noon: '낮', afternoon: '오후', evening: '저녁', night: '밤', midnight: '한밤' };
 const btn = (text, act, v = '', cls = 'sm ghost') => `<button class="mb4-btn ${cls}" data-act="${act}" data-v="${esc(v)}">${text}</button>`;
-const rl = (ico, body) => `<div class="mbx-rl"><i>${ico}</i><span>${body}</span></div>`;
 const okPhoto = (u) => /^(https?:\/\/|\/|data:image\/)/i.test(String(u ?? '').trim());
+const pIcon = (p, px = 16) => big.place(p.name, p.kind === 'other' ? '' : p.kind, px);
+const faceEl = (x, cls = '') => `<span class="mbc-face${x.me ? ' me' : ''}${x.now === false ? ' was' : ''}${cls ? ` ${cls}` : ''}" title="${esc(`${x.name} · ${x.why ?? ''}`)}">${esc(x.e ?? '')}</span>`;
+const faces = (list, max = 3) => (list.length ? `<span class="mbc-faces">${list.slice(0, max).map((x) => faceEl(x)).join('')}${list.length > max ? `<small>+${list.length - max}</small>` : ''}</span>` : '');
+const trip = (how) => { const t = CM.transportOf(how); return { ...t, html: `<span class="mbc-trip" title="${esc(how || t.label)}">${li(t.icon, 11)}${t.time ? `<small>${esc(t.time)}</small>` : ''}</span>` }; };
+// promises (📌 할 일) and plans (📆 일정) that name this place
+function ties(env, p) {
+    const k = p.key, hit = (t) => { const n = norm(t); return k.length >= 2 && n.includes(k); };
+    const plan = (env.plan ?? []).filter((x) => x.where && (norm(x.where) === k || hit(x.where)));
+    const todo = (env.peek?.('todo')?.open ?? []).filter((x) => hit(x.what)).slice(0, 3);
+    return { plan, todo };
+}
 
-function placeCard(S, M, st, p, path, ui, env) {
-    const isHere = p.key === S.cur, here = M.at.get(p.key) ?? [], L = [];
-    if (!isHere && path.length > 1) L.push(rl('🚶', `<span data-trc="place">${path.map(esc).join(' → ')}</span> <small>${path.length - 1}곳 거쳐</small>`));
-    if (here.length) L.push(rl('👥', here.map((x) => `${faceOf(x.name)} <b data-trc="name">${esc(x.name)}</b> <small>${esc(x.why)}</small>`).join(' · ')));
-    const plan = (env.plan ?? []).filter((x) => x.where && (norm(x.where) === p.key || (p.key.length >= 2 && norm(x.where).includes(p.key))));
-    if (plan.length) L.push(rl('📆', `<small>일정대로면 지금</small> ${plan.slice(0, 4).map((x) => `${x.who === '*' ? '👥' : esc(env.face?.(x.who) ?? '')} <b>${esc(x.who === '*' ? '다 같이' : x.who)}</b> ${esc(x.what)}`).join(' · ')}`));
-    if (p.mood) L.push(rl('🌫', `<small>여기 분위기</small> ${esc(p.mood)}`));
-    if (st.note?.[p.key]) L.push(rl('📝', esc(st.note[p.key])));
-    const ph = st.photo?.[p.key];
-    const photo = okPhoto(ph) ? `<div class="mbx-photo"><img src="${esc(ph)}" alt="${esc(p.name)}" loading="lazy"></div>` : '';
-    // 🏢 the building, cut open from the front, right here under the card
-    let bld = '';
-    if (p.fls?.length) {
-        const room = isHere ? norm(S.room ?? '') : '';
-        const atF = (f) => !!room && (room.startsWith(norm(f.name)) || f.rooms.some((r) => room.includes(norm(r.name))));
-        bld = `<div class="mbx-mapwrap inside">${elevSVG(p.fls, { me: '📍', at: atF, on: (f, r) => !!room && (room.includes(norm(r.name)) || (r.whole && atF(f))), act: '', pinsAt: (f, r) => (isHere ? here.filter((x) => x.now && room && atF(f) && room.includes(norm(r.name))) : []) })}</div>`;
+// ── 전체: a flat street grid. Streets are the gaps between blocks; a place is a soft badge on its own block. ──
+const MED_RE = /병원|의원|약국|보건|진료|의무실|요양|hospital|clinic|pharmacy|infirmary/i;
+const TERR_KO = { coast: '바다', river: '강', water: '물가', forest: '숲', park: '공원', hill: '언덕', plaza: '광장' };
+// 4.25 확대 steps, the ready-made map frames, a small stable tilt per place, and what a zoomed block shows of its inside
+export const ZOOMS = [1, 1.5, 2, 3];
+export const SHAPES = [['auto', '자동'], ['grid', '바둑판 도시'], ['coast', '바닷가 마을'], ['river', '강 낀 도시'], ['village', '시골 마을'], ['island', '섬']];
+// an empty block is not a grey hole: a quiet bit of town (houses, trees, a lawn, a small square), the same every time
+const LOT = ['house', 'tree', 'house', 'lawn', 'house', 'plaza', 'tree'];
+const jit = (key) => { let h = 0; for (const ch of String(key)) h = (h * 31 + ch.charCodeAt(0)) | 0; return ((Math.abs(h) % 7) - 3) * 0.6; };
+function peek(p, u) {
+    const T = p.tree; if (!T) return '';
+    const names = T.campus ? T.buildings.map((b) => b.name) : (T.yard ?? []).flatMap((f) => f.rooms.map((r) => r.name));
+    const n = u >= 160 ? 6 : 3, list = names.slice(0, n);
+    return `<span class="mbc-peek" data-act="inside" data-v="${esc(p.name)}" title="${esc(p.name)} 안으로">${list.length ? list.map((x) => `<i data-trc="place">${esc(clip(x, 7))}</i>`).join('') : `<i class="dim">${li('door-open', 10)} 안</i>`}${names.length > n ? `<i class="dim">+${names.length - n}</i>` : ''}</span>`;
+}
+function overview(V, S, st, ui, env, width) {
+    const { M, grid, cur } = V, onGrid = M.places.filter((p) => grid.at[p.key] && !p.far), far = M.places.filter((p) => p.far);
+    const B = CM.bounds(grid, onGrid.map((p) => p.key)), GAPPX = 8;
+    const sideW = (far.some((p) => p.side === 'e') ? 50 : 0) + (far.some((p) => p.side === 'w') ? 50 : 0);
+    const T = CM.terrain(onGrid.map((p) => ({ key: p.key, name: p.name, note: p.gnote })), grid, B, far.filter((p) => /ship/.test(CM.transportOf([...(V.adj.get(p.name) ?? [])].map((n) => V.howOf(n, p.name)).join(' ')).icon)).map((p) => p.side));
+    // 4.25 지도 모양 (a ready-made frame the person picked): it sets the sea, the river and the ground; 「자동」 reads the names
+    const shape = SHAPES.some(([k]) => k === st.shape) ? st.shape : 'auto';
+    if (shape === 'grid' || shape === 'village' || shape === 'island') { T.coast = ''; if (shape !== 'village') T.river = null; }
+    if (shape === 'coast' && !T.coast) T.coast = 's';
+    if (shape === 'river' && !T.river && B.rows > 1) T.river = { axis: 'row', at: Math.floor(B.rows / 2) };
+    const coastPad = T.coast === 'e' || T.coast === 'w' ? 16 : 0;
+    // 4.24 a row or a column with no place in it is drawn as a wide road (a third of a block), not a line of empty
+    // blocks; nothing moves on the stored grid. While 「배치 고치기」 is on every block stays, so a badge can be dropped there.
+    const usedC = new Set(onGrid.map((p) => grid.at[p.key][0])), usedR = new Set(onGrid.map((p) => grid.at[p.key][1]));
+    const LANE = 0.3, thin = (used, n) => !ui.arr && !used.has(n);
+    const colT = Array.from({ length: B.cols }, (_, i) => (thin(usedC, B.c0 + i) ? LANE : 1)), rowT = Array.from({ length: B.rows }, (_, i) => (thin(usedR, B.r0 + i) ? LANE : 1));
+    const span = (T0) => T0.reduce((a, b) => a + b, 0);
+    // 4.25 확대: the blocks grow by the zoom (the map scrolls); from about 110px a block shows what is inside it
+    const Z = ZOOMS.includes(ui.zoom) ? ui.zoom : 1;
+    const u = Math.round(Math.max(24, Math.min(84, Math.floor((width - sideW - 20 - coastPad - GAPPX * (B.cols - 1)) / span(colT)))) * Z);
+    const peekOn = u >= 110;
+    const track = (T0) => T0.map((k) => (k === 1 ? 'var(--u)' : `calc(var(--u) * ${LANE})`)).join(' ');
+    const offset = (T0, at) => Math.round(T0.slice(0, at).reduce((a, k) => a + k * u + GAPPX, 0));   // px from the grid's start to track `at`
+    const big = u >= 56;   // blocks big enough for every name under its badge
+    const cell = (c, r) => `grid-column:${c - B.c0 + 1};grid-row:${r - B.r0 + 1}`;
+    const people = (p) => M.at.get(p.key) ?? [];
+    // districts: the blocks around each one's places (its box on the grid), tinted, with its name once
+    const areas = [...new Set(onGrid.map((p) => p.area || ''))];
+    const boxOf = new Map(areas.map((a) => { const L = onGrid.filter((p) => (p.area || '') === a).map((p) => grid.at[p.key]); return [a, { c0: Math.min(...L.map((x) => x[0])), c1: Math.max(...L.map((x) => x[0])), r0: Math.min(...L.map((x) => x[1])), r1: Math.max(...L.map((x) => x[1])) }]; }));
+    const tintAt = (c, r) => areas.findIndex((a) => { const b = boxOf.get(a); return c >= b.c0 && c <= b.c1 && r >= b.r0 && r <= b.r1; });
+    const placed = new Map(onGrid.map((p) => [`${grid.at[p.key][0]},${grid.at[p.key][1]}`, p]));
+    let blocks = '';
+    for (let r = B.r0; r < B.r0 + B.rows; r++) for (let c = B.c0; c < B.c0 + B.cols; c++) {
+        const p = placed.get(`${c},${r}`), d = tintAt(c, r), at = ` data-c="${c}" data-r="${r}"`;
+        if (!p) { if (colT[c - B.c0] === 1 && rowT[r - B.r0] === 1) blocks += `<i class="mbc-b${d >= 0 ? ` d${d % 4}` : ''}${ui.arr ? '' : ` e-${LOT[Math.abs(c * 7 + r * 13) % LOT.length]}`}" style="${cell(c, r)}"${at}></i>`; continue; }
+        const here = p.key === S.cur, ppl = people(p), isNew = !p.visits, sel = ui.sel && norm(ui.sel) === p.key, tk = T.cells[p.key] ?? '';
+        const label = big || here || ppl.length || st.note?.[p.key] || sel;
+        blocks += `<button class="mbc-b mbc-pl k-${MED_RE.test(p.name) ? 'med' : p.kind}${d >= 0 ? ` d${d % 4}` : ''}${tk ? ` t-${tk}` : ''}${here ? ' here' : ''}${isNew ? ' new' : ''}${sel ? ' sel' : ''}${grid.at[p.key][3] ? ' moved' : ''}" style="${cell(c, r)};--j:${jit(p.key)}deg"${at} data-act="mapsel" data-v="${esc(p.name)}" data-drag="${esc(p.key)}" data-no="${grid.at[p.key][2]}" title="${esc(p.name)}" aria-label="${esc(`${grid.at[p.key][2]}번 ${p.name}${here ? ' · 지금 여기' : ''}${isNew ? ' · 아직 안 가 본 곳' : ''}`)}">
+            <span class="mbc-badge">${pIcon(p, Math.round(u * (big ? 0.3 : 0.42)))}${faces(ppl, 2)}</span><i class="mbc-no">${grid.at[p.key][2]}</i>${here ? `<i class="mbc-star" title="여기">${li('star', 10)}</i>` : ''}${isNew ? `<i class="mbc-spark" title="새로 알게 된 곳">${li('sparkles', 9)}</i>` : ''}${label ? `<span class="mbc-lb" data-trc="place">${esc(big ? p.name : clip(p.name, 8))}</span>` : ''}${peekOn ? peek(p, u) : ''}</button>`;
     }
-    const others = M.places.filter((q) => q.key !== p.key);
-    const linked = new Set(p.near.map(norm));
+    const labels = areas.filter(Boolean).map((a) => { const b = boxOf.get(a); return `<span class="mbc-dl d${areas.indexOf(a) % 4}" style="grid-column:${b.c0 - B.c0 + 1} / span ${b.c1 - b.c0 + 1};grid-row:${b.r0 - B.r0 + 1}" data-trc="place">${esc(clip(a, 12))}</span>`; }).join('');
+    // terrain: the sea along one side (a soft wavy coast), a river along one street with a bridge at every crossing
+    const wave = (n) => { let d = 'M0 0 L0 6'; for (let i = 0; i < n; i++) d += ` q 5 -5 10 0 t 10 0`; return `${d} L${n * 20} 0 Z`; };
+    const coast = T.coast ? `<i class="mbc-coast s-${T.coast}" data-terrain="coast" aria-hidden="true"><svg viewBox="0 0 400 8" preserveAspectRatio="none"><path d="${wave(20)}"/></svg></i>` : '';
+    // (where the river runs is measured on the tracks as drawn; its bridges line up with the streets only while no track is narrowed)
+    const even = T.river && (T.river.axis === 'row' ? colT : rowT).every((k) => k === 1);
+    const river = T.river ? `<i class="mbc-river ${T.river.axis}${even ? '' : ' plain'}" data-terrain="river" style="--at:${T.river.at};--atpx:${offset(T.river.axis === 'row' ? rowT : colT, T.river.at)}px" aria-hidden="true"></i>` : '';
+    // far places: off the grid, at the edge they leave by — a dashed way, the vehicle, the time
+    const farChip = (p) => { const from = cur && V.adj.get(cur.name)?.has(p.name) ? cur.name : [...(V.adj.get(p.name) ?? [])][0] ?? ''; const t = trip(from ? V.howOf(from, p.name) : ''); const ppl = people(p);
+        return `<button class="mbc-far${!p.visits ? ' new' : ''}${ui.sel && norm(ui.sel) === p.key ? ' sel' : ''}" data-act="mapsel" data-v="${esc(p.name)}" data-side="${p.side}" title="${esc(p.name)}"><span class="mbc-far-i">${li(t.icon, 12)}</span><span class="mbc-far-t"><b data-trc="place">${esc(clip(p.name, 9))}</b>${t.time ? `<small>${esc(t.time)}</small>` : ''}</span>${faces(ppl, 1)}</button>`; };
+    const side = (s) => { const L = far.filter((p) => p.side === s); return L.length ? `<div class="mbc-edge mbc-edge-${s}">${L.slice(0, 3).map(farChip).join('')}${L.length > 3 ? `<span class="mbc-more">+${L.length - 3}</span>` : ''}</div>` : ''; };
+    // the legend: number · icon · name · who is there (the map itself names only where I am, where people are, what I noted)
+    const rows = [...onGrid].sort((a, b) => grid.at[a.key][2] - grid.at[b.key][2]), LEG = 10, shown = ui.legend ? rows : rows.slice(0, LEG);
+    const legend = `<ol class="mbc-legend">${shown.map((p) => `<li><button class="mbc-lg${p.key === S.cur ? ' here' : ''}${!p.visits ? ' new' : ''}" data-act="mapsel" data-v="${esc(p.name)}"><i class="mbc-no">${grid.at[p.key][2]}</i>${pIcon(p, 12)}<span data-trc="place">${esc(clip(p.name, 14))}</span>${faces(people(p), 3)}</button></li>`).join('')}${rows.length > LEG ? `<li><button class="mbc-lg mbc-lgmore" data-act="legend">${ui.legend ? '접기' : `+${rows.length - LEG}곳 더`}</button></li>` : ''}</ol>`;
+    return `<div class="mbc-wrap${ui.arr ? ' mbc-arr' : ''} sh-${shape}" data-cols="${B.cols}" data-rows="${B.rows}" data-zoom="${Z}" data-grid="main">${side('n')}<div class="mbc-mid">${side('w')}<div class="mbc-scroll"><div class="mbc-grid${T.coast ? ` coast-${T.coast}` : ''}${big ? ' big' : ''}${peekOn ? ' peek' : ''}" style="--u:${u}px;grid-template-columns:${track(colT)};grid-template-rows:${track(rowT)}">${coast}${river}${blocks}${labels}</div></div>${side('e')}</div>${side('s')}${V.compass ? `<span class="mbc-n" title="위쪽이 북쪽이에요" aria-label="위쪽이 북쪽">N</span>` : ''}</div>${ui.arr ? `<p class="mbc-arrhint">${li('hand', 11)} 배지를 끌어서 다른 칸에 놓으세요. 놓은 자리는 그대로 남아요.</p>` : ''}${legend}`;
+}
+
+// ── 안: a complex first (its buildings as blocks with paths between them), then a building as a floor plan ──
+const roomBtn = (r, o) => `<button class="mbc-rm ty-${r.type}${o.mine ? ' here' : ''}${r.seen ? '' : ' faint'}${o.wide ? ' wide' : ''}${o.sel ? ' sel' : ''}" data-act="room" data-v="${esc(r.words || r.name)}" data-drag="${esc(r.name)}" data-fl="${esc(o.fl)}" title="${esc(r.name)}${r.seen ? '' : ' · 아직 안 가 본 곳'}">${r.facility ? li(r.icon, 13) : big.place(r.name, '', 13)}<span data-trc="place">${esc(clip(r.name, 9))}</span>${o.mine ? `<i class="mbc-star" title="여기">${li('star', 10)}</i>` : ''}${r.seen ? '' : `<i class="mbc-lock">${li('lock', 9)}</i>`}${faces(o.ppl ?? [], 2)}</button>`;
+function floorsHtml(floors, o) {
+    // three floors or more: tabs (one floor at a time); one or two: side by side
+    const tabs = floors.length >= 3, curK = tabs ? (floors.some((f) => f.k === o.tab) ? o.tab : o.at?.k ?? floors.at(-1).k) : null;
+    const floor = (f) => {
+        const flKey = `${o.pkey}|${o.b}|${f.k}`, rooms = CM.ordered(f.rooms, o.order?.[flKey] ?? []), cols = CM.colsFor(rooms.length), top = rooms.length >= 3 ? Math.max(...rooms.map((r) => r.n)) : 0;
+        return `<section class="mbc-fl${o.at && o.at.k === f.k ? ' cur' : ''}" data-k="${f.k}">${f.label && !tabs ? `<h6>${li('layers', 10)}${esc(f.label)}</h6>` : ''}<div class="mbc-rooms" style="--n:${cols}">${rooms.map((r) => { const mine = !!o.at && o.at.k === f.k && norm(o.at.name) === norm(r.name); return roomBtn(r, { mine, ppl: mine ? o.here : [], wide: top > 1 && r.n === top && cols > 1, sel: o.sel && o.sel === norm(r.words || r.name), fl: flKey }); }).join('')}</div></section>`;
+    };
+    return `${tabs ? `<div class="mbc-ftabs" role="tablist">${floors.map((f) => `<button role="tab" class="${f.k === curK ? 'on' : ''}${o.at && o.at.k === f.k ? ' me' : ''}" aria-selected="${f.k === curK}" data-act="floor" data-v="${f.k}">${esc(f.label || '1층')}</button>`).join('')}</div>` : ''}<div class="mbc-plan${o.arr ? ' mbc-arr' : ''}" data-floors="${floors.length}">${(tabs ? floors.filter((f) => f.k === curK) : floors).map(floor).join('')}</div>`;
+}
+function plan(V, S, st, ui, p, env) {
+    const isHere = p.key === S.cur, T = p.tree, at = isHere ? CM.whereInTree(T, S.room) : null, here = (V.M.at.get(p.key) ?? []).filter((x) => x.now);
+    const base = { pkey: p.key, order: st.rorder, sel: norm(ui.room ?? ''), arr: ui.arr, here, tab: ui.floor };
+    const none = `<p class="mbc-none">${li('door-open', 12)} 아직 안쪽을 본 적이 없어요. 안으로 들어가면 방이 하나씩 생겨요.</p>`;
+    let h = '';
+    const B = T.campus ? T.buildings.find((b) => norm(b.name) === norm(ui.bld ?? '')) : null;
+    if (T.campus && !B) {
+        // the complex: every building is a labelled block on a small grid of paths (stable and draggable like the map), the gate · yard under it
+        const sub = ((st.sub ??= {})[p.key] ??= CM.newGrid());
+        CM.assign(sub, T.buildings.map((b) => ({ key: norm(b.name), area: '', gx: null, gy: null, near: [] })));
+        const Bx = CM.bounds(sub, T.buildings.map((b) => norm(b.name)), 0);
+        const cells = T.buildings.map((b) => { const [c, r] = sub.at[norm(b.name)], mine = at && norm(at.b) === norm(b.name); return `<button class="mbc-bd${mine ? ' here' : ''}" style="grid-column:${c - Bx.c0 + 1};grid-row:${r - Bx.r0 + 1}" data-c="${c}" data-r="${r}" data-act="bld" data-v="${esc(b.name)}" data-drag="${esc(norm(b.name))}" title="${esc(b.name)}">${li('building', 16)}<b data-trc="place">${esc(clip(b.name, 8))}</b><small>${b.floors.length ? `${b.floors.length}개 층` : '안은 아직'}</small>${mine ? `<i class="mbc-star" title="여기">${li('star', 10)}</i>${faces(here, 2)}` : ''}</button>`; }).join('');
+        let empty = '';
+        for (let r = Bx.r0; r < Bx.r0 + Bx.rows; r++) for (let c = Bx.c0; c < Bx.c0 + Bx.cols; c++) if (!T.buildings.some((b) => sub.at[norm(b.name)][0] === c && sub.at[norm(b.name)][1] === r)) empty += `<i class="mbc-bd0" style="grid-column:${c - Bx.c0 + 1};grid-row:${r - Bx.r0 + 1}" data-c="${c}" data-r="${r}"></i>`;
+        h += `<div class="mbc-campus${ui.arr ? ' mbc-arr' : ''}" data-grid="sub" data-buildings="${T.buildings.length}" style="grid-template-columns:repeat(${Bx.cols},minmax(0,168px))">${empty}${cells}</div>`;
+        if (T.yard.length) h += `<h6 class="mbc-h">${li('trees', 11)} 마당 · 바깥</h6>${floorsHtml(T.yard, { ...base, b: '', at: at && !at.b ? at : null })}`;
+    } else {
+        const floors = B ? B.floors : T.yard;
+        h += floors.length ? floorsHtml(floors, { ...base, b: B?.name ?? '', at: at && norm(at.b ?? '') === norm(B?.name ?? '') ? at : null }) : none;
+    }
+    // from here: the places joined to this one, how long, who is there, what is planned there
+    const reach = [...(V.adj.get(p.name) ?? [])].map((n) => V.M.byKey.get(norm(n))).filter(Boolean).slice(0, 6);
+    const reachHtml = reach.length ? `<h6 class="mbc-h">${li('route', 11)} 여기서 갈 수 있는 곳</h6><ul class="mbc-reach">${reach.map((q) => { const o = options(V, st, p, q)[0], Tq = ties(env, q); return `<li><button class="mbc-rc${!q.visits ? ' new' : ''}" data-act="mapsel" data-v="${esc(q.name)}">${pIcon(q, 13)}<b data-trc="place">${esc(clip(q.name, 12))}</b>${o ? `<span class="mbc-trip" title="${esc(o.text)}">${li(o.icon, 11)}<small>${esc(CM.transportOf(`${o.total}분`).time)}</small></span>` : ''}${faces(V.M.at.get(q.key) ?? [], 2)}${Tq.plan.length || Tq.todo.length ? `<i class="mbc-tie" title="${esc([...Tq.plan.map((x) => x.what), ...Tq.todo.map((x) => x.what)].join(' · '))}">${li(Tq.plan.length ? 'calendar-clock' : 'pin', 10)}</i>` : ''}</button></li>`; }).join('')}</ul>` : '';
+    // the person's own changes to the inside: add a level («B동 2층 휴게실»), rename or remove the picked room
+    const picked = ui.room ? `<div class="mb4-btnrow"><input class="mb4-input" data-f="renroom" maxlength="60" value="${esc(ui.room)}" aria-label="새 이름">${btn('이름 바꾸기', 'renroom', ui.room, 'sm')}${btn('지우기', 'delroom', ui.room)}</div>` : '';
+    const tools = `<details class="mbc-ed"${ui.inedit ? ' open' : ''}><summary>${li('pencil', 10)} 안쪽 고치기</summary>${picked}<div class="mb4-btnrow"><input class="mb4-input" data-f="newroom" maxlength="60" placeholder="예) B동 2층 휴게실 · 지하 창고">${btn('넣기', 'addroom', p.name, 'sm')}</div><p class="mb4-hint">「동 · 층 · 방」을 이어 쓰면 알아서 나눠요. 방을 누른 뒤 이름을 바꾸거나 지울 수 있어요.</p></details>`;
+    return h + reachHtml + tools;
+}
+function crumbs(V, S, p, ui) {
+    const room = ui.room || (p.key === S.cur ? S.room : ''), B = p.tree.campus ? p.tree.buildings.find((b) => norm(b.name) === norm(ui.bld ?? '')) : null;
+    const leaf = room ? CM.buildingOf(room).rest || room : '';
+    const C = [`<button data-act="lvl" data-v="all">${li('map', 11)}<span data-trc="place">${esc(clip(p.area || '전체', 10))}</span></button>`,
+        `<button data-act="bld" data-v="" class="${B || leaf ? '' : 'cur'}">${pIcon(p, 11)}<span data-trc="place">${esc(clip(p.name, 12))}</span></button>`];
+    if (B) C.push(`<button data-act="bld" data-v="${esc(B.name)}" class="${leaf ? '' : 'cur'}">${li('building', 11)}<span data-trc="place">${esc(B.name)}</span></button>`);
+    if (leaf && (!p.tree.campus || B)) C.push(`<b class="cur" data-trc="place">${esc(clip(leaf, 14))}</b>`);
+    return `<nav class="mbc-crumbs" aria-label="어디">${C.join('<i>›</i>')}</nav>`;
+}
+// how one can get from a to b: the person's own setting, what is known of the way, then guesses from the blocks between
+function options(V, st, a, b) {
+    if (!a || !b || a === b) return [];
+    const steps = CM.stepsBetween(V.grid, a.key, b.key), path = route(V.adj, a.name, b.name);
+    return CM.travel({ steps, how: path.length === 2 ? V.howOf(a.name, b.name) : (b.far ? [...(V.adj.get(b.name) ?? [])].map((n) => V.howOf(n, b.name)).find(Boolean) ?? '' : ''), mine: st.trip?.[pairKey(a.key, b.key)] ?? null, station: V.M.places.some((p) => /역$|지하철|정류장|station|subway/i.test(p.name)) });
+}
+
+// ── a tapped place: one small strip ──
+function detail(V, S, st, p, ui, env) {
+    const { M } = V, isHere = p.key === S.cur, here = M.at.get(p.key) ?? [], T = ties(env, p), L = [];
+    const path = isHere || !V.cur ? [] : route(V.adj, V.cur.name, p.name);
+    const row = (ico, body) => `<div class="mbc-dr"><i>${li(ico, 11)}</i><span>${body}</span></div>`;
+    if (here.length) L.push(row('users', here.map((x) => `${faceEl(x)} <b data-trc="name">${esc(x.name)}</b> <small>${esc(x.why)}</small>`).join(' · ')));
+    L.push(row('clock', isHere ? `지금 여기${S.room ? ` · <span data-trc="place">${esc(S.room)}</span>` : ''}` : !p.visits ? '아직 안 가 봤어요' : S.day - p.last <= 0 ? '오늘 다녀왔어요' : `${S.day - p.last}일 전에 다녀왔어요`));
+    if (path.length > 2) L.push(row('route', `<span data-trc="place">${path.map(esc).join(' → ')}</span>`));
+    if (T.plan.length) L.push(row('calendar-clock', `<small>일정대로면 지금</small> ${T.plan.slice(0, 4).map((x) => `${x.who === '*' ? '👥' : esc(env.face?.(x.who) ?? '')} <b>${esc(x.who === '*' ? '다 같이' : x.who)}</b> ${esc(x.what)}`).join(' · ')}`));
+    if (T.todo.length) L.push(row('pin', `<small>약속</small> ${T.todo.map((x) => esc(clip(x.what, 40))).join(' · ')}`));
+    if (p.mood) L.push(row('cloud', `<small>분위기</small> ${esc(p.mood)}`));
+    if (st.note?.[p.key]) L.push(row('notebook-pen', esc(st.note[p.key])));
+    const ph = st.photo?.[p.key], photo = okPhoto(ph) ? `<div class="mbx-photo"><img src="${esc(ph)}" alt="${esc(p.name)}" loading="lazy"></div>` : '';
+    // 「여기로 가기」: one chip per way of getting there — a tap moves the story's clock on and goes
+    const opts = isHere || !V.cur ? [] : options(V, st, V.cur, p), mine = V.cur ? st.trip?.[pairKey(V.cur.key, p.key)] : null;
+    const go = opts.length ? `<div class="mbc-go" data-to="${esc(p.name)}"><small>${li('navigation', 10)} 여기로 가기</small>${opts.map((o, n) => `<button class="mbc-opt${n === 0 ? ' best' : ''}" data-act="trip" data-v="${esc(p.name)}" data-m="${n}" title="${esc(`${o.text} — 이야기 시간이 ${o.total}분 흘러요`)}">${li(o.icon, 12)}<span>${esc(o.text)}</span></button>`).join('')}</div>` : '';
+    const others = M.places.filter((q) => q.key !== p.key), linked = new Set(p.near.map(norm));
     const edit = ui.edit !== p.key ? '' : `<div class="mbx-edit">
-        <p class="mb4-hint">어떤 곳인가요</p><div class="mb4-chips">${Object.keys(PLACE_KINDS).map((k) => `<button class="mb4-btn sm ${p.kind === k ? '' : 'ghost'}" data-act="kind" data-v="${k}">${iconOf(k)} ${KIND_KO[k]}</button>`).join('')}</div>
+        <p class="mb4-hint">어떤 곳인가요</p><div class="mb4-chips">${Object.keys(PLACE_KINDS).map((k) => `<button class="mb4-btn sm ${p.kind === k ? '' : 'ghost'}" data-act="kind" data-v="${k}">${big.place('', k, 13)} ${KIND_KO[k]}</button>`).join('')}</div>
+        ${isHere || !V.cur ? '' : `<p class="mb4-hint">여기까지 가는 길 (지금 있는 곳에서)</p><div class="mb4-btnrow"><select class="mb4-input" data-f="tripmode" aria-label="가는 방법">${Object.entries(CM.MODES).map(([k, m]) => `<option value="${k}"${mine?.mode === k ? ' selected' : ''}>${m[1]}</option>`).join('')}</select><input class="mb4-input" data-f="tripmins" type="number" min="1" max="2880" placeholder="분" value="${mine?.mins ?? ''}" aria-label="걸리는 시간(분)">${btn('정하기', 'tripset', p.name, 'sm')}${mine ? btn('지우기', 'tripclear', p.name) : ''}</div>`}
         <label class="mb4-label">메모<input class="mb4-input" data-act="note" maxlength="120" placeholder="이 장소에 대해 적어 둘 것" value="${esc(st.note?.[p.key] ?? '')}"></label>
         <label class="mb4-label">사진 주소<input class="mb4-input" data-act="photo" maxlength="400" placeholder="https://… 로 시작하는 그림 주소" value="${esc(ph ?? '')}"></label>
         ${others.length ? `<p class="mb4-hint">이어진 곳 (눌러서 잇고 끊어요)</p><div class="mb4-chips">${others.map((q) => `<button class="mb4-btn sm ${linked.has(q.key) ? '' : 'ghost'}" data-act="link" data-v="${esc(q.name)}"><span data-trc="place">${esc(clip(q.name, 16))}</span></button>`).join('')}</div>` : ''}
-        <p class="mb4-hint">＋ 이 지역에 장소 직접 넣기 (아직 안 가 본 곳은 점선 칸으로 보여요)</p><div class="mb4-btnrow"><input class="mb4-input" data-f="newplace" maxlength="60" placeholder="장소 이름">${btn('넣기', 'add', p.area ?? '', 'sm')}</div>
-        <div class="mb4-btnrow">${isHere ? '' : btn('👁 지도에서 숨기기', 'hide', p.name)}${p.visits ? '' : btn('🗑 지우기', 'drop', p.name)}${btn('닫기', 'edit', '')}</div>
+        <p class="mb4-hint">＋ 이 지역에 장소 직접 넣기 (아직 안 가 본 곳은 흐리게 보여요)</p><div class="mb4-btnrow"><input class="mb4-input" data-f="newplace" maxlength="60" placeholder="장소 이름">${btn('넣기', 'add', p.area ?? '', 'sm')}</div>
+        <div class="mb4-btnrow">${isHere || V.grid.at[p.key] ? '' : btn(p.far ? '가까운 곳으로 (칸에 넣기)' : '멀리 있는 곳으로', 'far', p.name)}${isHere ? '' : btn('지도에서 숨기기', 'hide', p.name)}${p.visits || p.heard ? '' : btn('지우기', 'drop', p.name)}${btn('닫기', 'edit', '')}</div>
     </div>`;
-    return `<section class="mb4-card mbx-place"><h5 class="mb4-card-h">${iconOf(p.kind, p.name)} <span data-trc="place">${esc(p.name)}</span>${isHere ? ` <small class="mbx-here">지금 여기${S.room ? ` · <span data-trc="place">${esc(S.room)}</span>` : ''}</small>` : ''}</h5>
-        ${L.join('')}${photo}${bld}
-        <div class="mb4-btnrow">${isHere ? '' : btn('🚶 여기로 가기', 'go', p.name, 'sm')}${btn('✏️ 고치기', 'edit', p.name)}</div>${edit}</section>`;
+    return `<section class="mbc-detail mbx-place" data-key="${esc(p.key)}"><h5>${pIcon(p, 22)}<b data-trc="place">${esc(p.name)}</b><span class="mbc-kind">${esc(KIND_KO[p.kind] ?? '')}</span>${V.grid.at[p.key] ? `<i class="mbc-no">${V.grid.at[p.key][2]}</i>` : ''}</h5>
+        ${L.join('')}${photo}${go}
+        <div class="mb4-btnrow">${p.inside || isHere ? btn(`${li('door-open', 11)} 들어가기`, 'inside', p.name) : ''}${btn(`${li('pencil', 11)} 고치기`, 'edit', p.name)}</div>${edit}</section>`;
 }
 
 function view(S, env, st, ui = {}) {
     const sc = env.peek?.('scene');
     if (!sc) return env.kit.empty('🧭', '「장면」 앱을 켜 주세요', '지도는 장면 앱이 적어 둔 장소를 읽어서 그려요');
-    const M = model(S, env, st);
-    // 🧭 a geography look (if asked for): its zones become the areas, its places join (dashed until visited),
-    // its ways join places, its floors become the building's floors, its compass spots order the tiles
-    const G = st.geo, find = G ? matcher(G) : null;
-    if (G) {
-        const recOf = new Map();
-        for (const p of M.places) { const g = find(p.name); if (g && !recOf.has(g.name)) recOf.set(g.name, p); if (g && !p.area) p.area = g.zone; if (g && PLACE_KINDS[g.kind] && !st.kind?.[p.key]) p.kind = g.kind; }
-        for (const g of G.places) if (!recOf.has(g.name)) { const p = { key: norm(g.name), name: g.name, area: g.zone, visits: 0, first: 0, last: 0, i: -1, rooms: [], ppl: {}, near: [], kind: PLACE_KINDS[g.kind] ? g.kind : guessKind(g.name), floors: [], mood: '', geo: true }; if (!M.byKey.has(p.key)) { M.places.push(p); M.byKey.set(p.key, p); recOf.set(g.name, p); } }
-        for (const l of G.links) { const A = recOf.get(find(l.a)?.name), B = recOf.get(find(l.b)?.name); if (A && B && A !== B && !(st.cuts ?? []).includes(pairKey(A.key, B.key))) { if (!A.near.includes(B.name)) A.near.push(B.name); if (!B.near.includes(A.name)) B.near.push(A.name); } }
-    }
-    for (const p of M.places) { p.fls = buildFloors(p.rooms, G ? find(p.name)?.floors ?? [] : []); const g = G ? find(p.name) : null; p.geo = g && g.x != null ? { x: g.x, y: g.y } : null; }
+    const V = scene(S, env, st), { M, cur } = V;
+    ui.fresh = V.fresh; ui.V = V;
     if (!M.places.length) return env.kit.empty('🗺', '아직 지나온 곳이 없어요', '장소가 바뀌면 하나씩 생겨요') + geoTools(st, ui);
-    const cur = M.byKey.get(S.cur);
-    const allAdj = new Map(M.places.map((p) => [p.name, new Set()])), byNm = new Map(M.places.map((p) => [norm(p.name), p.name]));
-    for (const p of M.places) for (const q of p.near) { const b = byNm.get(norm(q)); if (b && b !== p.name) { allAdj.get(p.name).add(b); allAdj.get(b).add(p.name); } }
-    const today = S.route.day === S.day ? S.route.list.map((k) => M.byKey.get(k)?.name).filter(Boolean) : [];
-    const people = (p) => M.at.get(p.key) ?? [];
-    const zones = G ? [...G.zones].sort((x, y) => x.level - y.level) : [...new Set(M.places.map((p) => p.area).filter(Boolean))].map((name, level) => ({ name, level, note: '' }));
-    const bands = bandsOf(M.places, zones), bandOf = new Map(bands.flatMap((b) => b.list.map((p) => [p.key, b])));
-    const tools = `${M.everyone.length ? btn('📍 핀 인물', 'pinpick') : ''}${M.hidden.length ? btn(`👁 숨긴 곳 ${M.hidden.length}`, 'unhide') : ''}`;
-    let h = `<div class="mbx-maphead"><span>${iconOf(cur?.kind, cur?.name ?? '')} 지금 <b data-trc="place">${esc(cur?.name ?? '어딘가')}</b>${S.room && cur ? ` <small data-trc="place">${esc(S.room)}</small>` : ''}${sc.tod ? ` · ${TOD_KO[sc.tod] ?? ''}` : ''}</span><span class="mb4-btnrow tight">${tools}</span></div>`;
-    if (ui.pinpick) h += `<div class="mb4-card"><p class="mb4-hint">지도에 띄울 사람 (꺼 둔 사람은 안 떠요)</p><div class="mb4-chips">${M.everyone.map((n) => `<button class="mb4-btn sm ${!Array.isArray(st.pins) || st.pins.includes(n) ? '' : 'ghost'}" data-act="pin" data-v="${esc(n)}">${faceOf(n)} <span data-trc="name">${esc(n)}</span></button>`).join('')}</div></div>`;
-    // first screen: the big area names only; one area -> straight in
-    const band = bands.length === 1 ? bands[0] : bands.find((b) => b.key === ui.zone);
-    if (!band) return h + zonesView({ bands, hereKey: cur?.key, people }) + geoTools(st, ui);
-    const sel = band.list.find((p) => p.key === norm(ui.sel)) ?? (ui.sel === '' && cur && bandOf.get(cur.key) === band ? cur : null);
-    // the ways out of this area: a place here joined to a place in another area
-    const out = [], seenZ = new Set();
-    for (const p of band.list) for (const n of p.near) {
-        const q = M.byKey.get(norm(n)), qb = q && bandOf.get(q.key);
-        if (!qb || qb === band || seenZ.has(qb.key + p.key)) continue;
-        seenZ.add(qb.key + p.key);
-        out.push({ zone: qb.key, zoneName: qb.name, from: p.name, to: q.name, how: linkHow(G, find, p.name, q.name) });
-    }
-    h += zoneView({ band, hereKey: cur?.key, selKey: sel?.key, kindKo: KIND_KO, people, order: today.length > 1 ? (n) => today.lastIndexOf(n) + 1 : null, out: out.slice(0, 6), back: bands.length > 1 });
-    if (sel) h += placeCard(S, M, st, sel, route(allAdj, cur?.name, sel.name), ui, env);
-    return h + geoTools(st, ui);
+    // which place «안» shows: the one asked for, else where the story is now
+    const inP = M.byKey.get(norm(ui.inside ?? '')) ?? (ui.level !== 'in' && ui.sel && ui.sel.trim() ? M.byKey.get(norm(ui.sel)) : null) ?? cur;
+    const level = ui.level === 'in' && inP ? 'in' : 'all';
+    const z = ZOOMS.includes(ui.zoom) ? ui.zoom : 1, zi = ZOOMS.indexOf(z);
+    const zoomTools = level === 'all' ? `<span class="mbc-zoom" role="group" aria-label="확대"><button class="mbc-tool" data-act="zoom" data-v="-1" aria-label="작게" ${zi === 0 ? 'disabled' : ''}>${li('minus', 12)}</button><b>${Math.round(z * 100)}%</b><button class="mbc-tool" data-act="zoom" data-v="1" aria-label="크게 (크게 하면 건물 안이 보여요)" title="크게 하면 블록 안에 건물 안이 보여요" ${zi === ZOOMS.length - 1 ? 'disabled' : ''}>${li('plus', 12)}</button></span><select class="mbc-shape" data-act="shape" aria-label="지도 모양" title="지도 모양">${SHAPES.map(([k, t]) => `<option value="${k}"${(st.shape ?? 'auto') === k ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '';
+    const tools = `${zoomTools}<button class="mbc-tool${ui.arr ? ' on' : ''}" data-act="arr" aria-pressed="${!!ui.arr}" title="배치 고치기: 켜면 배지 · 건물 · 방을 끌어서 옮겨요">${li('move', 12)}<span>배치 고치기</span></button>${ui.undo ? `<button class="mbc-tool" data-act="undo" title="방금 옮긴 것 되돌리기">${li('undo-2', 12)}<span>되돌리기</span></button>` : ''}${M.everyone.length ? `<button class="mbc-tool" data-act="pinpick" title="지도에 띄울 사람">${li('map-pin', 12)}</button>` : ''}${M.hidden.length ? btn(`숨긴 곳 ${M.hidden.length}`, 'unhide') : ''}`;
+    let h = `<div class="mbc-top"><div class="mb4-seg mbc-seg" role="tablist"><button role="tab" class="${level === 'all' ? 'on' : ''}" aria-selected="${level === 'all'}" data-act="lvl" data-v="all">전체</button><button role="tab" class="${level === 'in' ? 'on' : ''}" aria-selected="${level === 'in'}" data-act="lvl" data-v="in"${inP ? '' : ' disabled'}><span data-trc="place">${esc(clip(inP?.name ?? '어딘가', 9))}</span> 안</button></div><span class="mbc-now">${sc.tod ? esc(TOD_KO[sc.tod] ?? '') : ''}</span></div><div class="mbc-tools">${tools}</div>`;
+    if (ui.pinpick) h += `<div class="mb4-card"><p class="mb4-hint">지도에 띄울 사람 (꺼 둔 사람은 안 떠요)</p><div class="mb4-chips">${M.everyone.map((n) => `<button class="mb4-btn sm ${!Array.isArray(st.pins) || st.pins.includes(n) ? '' : 'ghost'}" data-act="pin" data-v="${esc(n)}">${esc(env.face?.(n) ?? '')} <span data-trc="name">${esc(n)}</span></button>`).join('')}</div></div>`;
+    const sel = ui.sel === '' ? (level === 'all' ? cur : null) : M.byKey.get(norm(ui.sel)) ?? null;
+    if (level === 'in') h += crumbs(V, S, inP, ui) + plan(V, S, st, ui, inP, env) + (sel && sel !== inP ? detail(V, S, st, sel, ui, env) : ui.edit === inP.key ? detail(V, S, st, inP, ui, env) : '');
+    else h += overview(V, S, st, ui, env, ui.width || 300) + (sel ? detail(V, S, st, sel, ui, env) : '');
+    return `<div class="mbc" data-level="${level}">${h}</div>${geoTools(st, ui)}`;
 }
 const linkHow = (G, find, a, b) => (G?.links ?? []).find((l) => { const A = norm(find(l.a)?.name ?? l.a), B = norm(find(l.b)?.name ?? l.b); return (A === norm(a) && B === norm(b)) || (A === norm(b) && B === norm(a)); })?.how ?? '';
 // 🧭 the geography look: ask (one model call), edit its lines, put the last one back
@@ -378,72 +394,167 @@ function geoTools(st, ui) {
 }
 
 const CSS = `
-.mbx-maphead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 8px;font-size:13px}
-.mbx-maphead small{color:var(--sub)}
-.mbx-mapwrap{border:1px solid var(--line);border-radius:14px;background:radial-gradient(color-mix(in srgb,var(--fg) 9%,transparent) .8px,transparent 1px) 0 0/14px 14px,color-mix(in srgb,var(--fg) 2%,transparent);padding:4px}
-.mbx-map{display:block;width:100%;height:auto;max-height:46vh;user-select:none;--bg:#fffaf5;--hi:var(--a)}
-.mbx-map .edges .ln{fill:none;stroke:var(--c,var(--sub));stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.mbx-map .edges .ln.unk{stroke-dasharray:.1 3.2;opacity:.75}
-.mbx-map .edges .ln.route{stroke:#fff;stroke-width:.7;stroke-dasharray:1.6 1.8;animation:mbx-run 1.2s linear infinite}
-.mbx-map .node{cursor:pointer}
-.mbx-map .node .hitbox{fill:transparent}
-.mbx-map .node .stn{fill:var(--bg);stroke:var(--c,var(--sub));stroke-width:1.15}
-.mbx-map .node.xfer .stn{stroke:var(--fg);stroke-width:.95}
-.mbx-map .node .me{fill:var(--hi)}
-.mbx-map .node.here .stn{stroke:var(--hi);stroke-width:1.3}
-.mbx-map .node .ring{fill:color-mix(in srgb,var(--hi) 18%,transparent);animation:mbx-pulse 2s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
-.mbx-map .node .halo{fill:none;stroke:var(--hi);stroke-width:.5;stroke-dasharray:1.1 1.1}
-.mbx-map .node:hover .stn{stroke-width:1.6}
-.mbx-map .node text{fill:var(--fg);paint-order:stroke;stroke:var(--bg);stroke-width:1px;stroke-linejoin:round;font-family:inherit}
-.mbx-map .node text.lb{font-size:3.7px;font-weight:700}
-.mbx-map .node.here text.lb{fill:var(--hi)}
-.mbx-map .node text.lb .pf{font-size:2.6px;fill:var(--sub);font-weight:600}
-.mbx-map .node.v1 .stn{fill:color-mix(in srgb,var(--c,var(--sub)) 22%,var(--bg))}
-.mbx-map .node.v2 .stn{fill:color-mix(in srgb,var(--c,var(--sub)) 48%,var(--bg))}
-.mbx-map .node.v3 .stn{fill:color-mix(in srgb,var(--c,var(--sub)) 78%,var(--bg))}
-.mbx-map .node.new:not(.here):not(.sel) text.lb{opacity:.55}
-.mbx-map .node .ord{font-size:2.4px;font-weight:800;fill:#fff;paint-order:stroke;stroke:var(--love,#e0567f);stroke-width:.9px;pointer-events:none}
-.mbx-map .pins{pointer-events:none;animation:mbx-bob 1.6s ease-in-out infinite}
-.mbx-map .pins rect{fill:var(--bg);stroke:var(--hi);stroke-width:.45}
-.mbx-map .pins .tail{fill:var(--hi);stroke:none}
-.mbx-map .node .pins text{stroke:none;paint-order:normal;text-anchor:middle}
-.mbx-map .node .pins text.pe{font-size:3.5px}
-.mbx-map .node .pins text.pm{font-size:2.4px;font-weight:800;fill:var(--hi)}
-@keyframes mbx-run{to{stroke-dashoffset:-3.4}}
-@keyframes mbx-pulse{50%{transform:scale(1.25);opacity:.5}}
-@keyframes mbx-bob{50%{transform:translateY(-1.1px)}}
-@media (prefers-reduced-motion:reduce){.mbx-map .pins,.mbx-map .edges .ln.route,.mbx-map .node .ring{animation:none}}
-.mbx-pinrow{display:flex;flex-wrap:wrap;gap:4px;margin:8px 0}
-.mbx-pin{font:inherit;font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);cursor:pointer}
-.mbx-pin small{color:var(--sub)}
-.mbx-place{margin-top:8px}
-.mbx-here{font-size:11px;font-weight:700;color:var(--a);margin-left:4px}
-.mbx-rl{display:flex;gap:8px;align-items:baseline;font-size:13px;padding:3px 0}
-.mbx-rl>i{flex:none;font-style:normal;width:20px;text-align:center}
-.mbx-rl small{color:var(--sub)}
-.mbx-bld{display:flex;gap:8px;margin:8px 0 2px}
-.mbx-lift{flex:0 0 132px;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:12px;background:color-mix(in srgb,var(--fg) 5%,transparent)}
-.mbx-fl{display:flex;align-items:center;gap:6px;min-height:30px;font-size:11px}
-.mbx-fl b{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;border:1.5px solid color-mix(in srgb,var(--fg) 30%,transparent);font-size:12px;background:#fff}
-.mbx-fl span{color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mbx-fl.on b{background:var(--a);border-color:var(--a);color:#fff;box-shadow:0 0 0 3px color-mix(in srgb,var(--a) 25%,transparent)}
-.mbx-fl.on span{color:var(--fg);font-weight:600}
-.mbx-photo{position:relative;flex:1;min-height:96px;border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--fg) 5%,transparent);border:0;padding:0;font:inherit}
-.mbx-photo img{display:block;width:100%;height:100%;max-height:240px;object-fit:cover}
-.mbx-photo.empty{border:1.5px dashed var(--line);color:var(--sub);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:20px}
-.mbx-photo.empty small{font-size:11px}
-.mbx-edit{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)}
-.mbx-today{font-size:13px;margin:0;line-height:1.7}
-.mbx-today b{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--love,#e0567f);color:#fff;font-size:10px}
-.mb4-app-map .mb4-trail li{cursor:pointer}
-`;
+.mbc{--ink:var(--mb-ink,var(--fg,#2b2523));--paper:var(--mb-surface,var(--card,#fffdf9));--acc:var(--mb-accent,var(--a,#e2876b));--sub2:var(--mb-sub,var(--sub,#777));
+--ground:color-mix(in srgb,var(--ink) 9%,var(--paper));--lot:color-mix(in srgb,var(--ink) 5%,var(--paper));--street:var(--paper);
+--c-home:color-mix(in srgb,#f0a35e 40%,var(--paper));--c-food:color-mix(in srgb,#f2c94c 48%,var(--paper));--c-shop:color-mix(in srgb,#e88ab4 38%,var(--paper));--c-school:color-mix(in srgb,#a08be0 36%,var(--paper));
+--c-work:color-mix(in srgb,#8fa3c8 40%,var(--paper));--c-med:color-mix(in srgb,#f08aa8 42%,var(--paper));--c-bath:color-mix(in srgb,#16a3a8 36%,var(--paper));--c-street:color-mix(in srgb,#2f9a6a 34%,var(--paper));--c-other:color-mix(in srgb,var(--ink) 14%,var(--paper));
+--water:color-mix(in srgb,#3f8fd6 30%,var(--paper));--park:color-mix(in srgb,#3aa35f 28%,var(--paper))}
+.mbc-top{display:flex;align-items:center;gap:6px;margin:0 0 8px}
+.mbc-seg{flex:none;display:inline-flex;width:auto!important;max-width:100%}.mbc-seg>button{flex:0 0 auto!important;white-space:nowrap;padding:3px 9px!important}
+.mbc-now{flex:1;min-width:0;font-size:var(--mb-fs-s,10px);color:var(--sub2);text-align:right}
+.mbc-wrap{position:relative;display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.mbc-mid{display:flex;align-items:center;gap:4px;min-width:0}
+.mbc-scroll{flex:1;min-width:0;overflow:auto;border:1px solid color-mix(in srgb,var(--ink) 22%,var(--paper));border-radius:12px;background:var(--street);scrollbar-width:thin}
+.mbc-grid{position:relative;display:grid;gap:8px;padding:12px 10px 10px;width:max-content;margin:0 auto;background:var(--street)}
+.mbc-b{position:relative;display:block;min-width:0;border-radius:5px;background:var(--lot)}
+i.mbc-b{opacity:.5}.mbc-b.d0{background:color-mix(in srgb,var(--acc) 12%,var(--lot))}.mbc-b.d1{background:color-mix(in srgb,#4a7bd0 11%,var(--lot))}.mbc-b.d2{background:color-mix(in srgb,#2f9a6a 11%,var(--lot))}.mbc-b.d3{background:color-mix(in srgb,#c9961f 12%,var(--lot))}
+.mbc-b.t-coast,.mbc-b.t-water,.mbc-b.t-river{background:radial-gradient(circle at 30% 120%,transparent 46%,color-mix(in srgb,#fff 26%,transparent) 47% 52%,transparent 53%) 0 0/14px 9px,var(--water);border-radius:16px 9px 16px 9px}
+.mbc-b.t-park,.mbc-b.t-forest{background:radial-gradient(circle,color-mix(in srgb,#2f8a4f 46%,transparent) 0 2px,transparent 2.6px) 3px 4px/11px 11px,var(--park);border-radius:42% 46% 40% 48%}
+.mbc-b.t-forest{background-size:8px 8px}
+.mbc-b.t-hill{background:repeating-radial-gradient(ellipse at 50% 60%,transparent 0 5px,color-mix(in srgb,#9a7b4f 34%,transparent) 5px 6px),color-mix(in srgb,#b9a27a 26%,var(--paper));border-radius:46%}
+.mbc-b.t-plaza{background:radial-gradient(circle,color-mix(in srgb,var(--ink) 16%,transparent) 0 1px,transparent 1.4px) 0 0/7px 7px,color-mix(in srgb,#e9d9b0 40%,var(--paper))}
+.mbc-pl[class*=" t-"] .mbc-badge{width:62%;height:62%}
+.mbc-coast{position:absolute;z-index:0;display:block;background:var(--water);pointer-events:none}.mbc-coast svg{position:absolute;display:block;fill:var(--street)}
+.mbc-coast.s-e{top:0;bottom:0;right:0;width:16px}.mbc-coast.s-w{top:0;bottom:0;left:0;width:16px}.mbc-coast.s-s{left:0;right:0;bottom:0;height:16px}.mbc-coast.s-n{left:0;right:0;top:0;height:16px}
+.mbc-coast.s-s svg{left:0;top:-1px;width:100%;height:7px}.mbc-coast.s-n svg{left:0;bottom:-1px;width:100%;height:7px;transform:scaleY(-1)}
+.mbc-coast.s-e svg,.mbc-coast.s-w svg{top:0;left:0;width:1000px;height:7px;transform-origin:0 0}.mbc-coast.s-e svg{transform:rotate(90deg) translateY(-7px)}.mbc-coast.s-w svg{transform:rotate(90deg) scaleY(-1) translateY(9px)}
+.mbc-coast.s-e,.mbc-coast.s-w{overflow:hidden}
+.mbc-grid.coast-e{padding-right:22px}.mbc-grid.coast-w{padding-left:22px}.mbc-grid.coast-s{padding-bottom:22px}.mbc-grid.coast-n{padding-top:22px}
+.mbc-grid.coast-w .mbc-river.row,.mbc-grid.coast-w .mbc-river.col{margin-left:16px}.mbc-grid.coast-n .mbc-river{margin-top:16px}
+.mbc-river{position:absolute;z-index:0;display:block;pointer-events:none;border-radius:6px}
+.mbc-river.row{left:0;right:0;top:calc(12px + var(--atpx) - 9px);height:10px;background:repeating-linear-gradient(90deg,var(--water) 0 calc(var(--u) + 4px),var(--street) calc(var(--u) + 4px) calc(var(--u) + 8px)) 10px 0/calc(var(--u) + 8px) 100%}
+.mbc-river.col{top:0;bottom:0;left:calc(10px + var(--atpx) - 9px);width:10px;background:repeating-linear-gradient(180deg,var(--water) 0 calc(var(--u) + 4px),var(--street) calc(var(--u) + 4px) calc(var(--u) + 8px)) 0 12px/100% calc(var(--u) + 8px)}
+.mbc-river.plain{background:var(--water)}
+.mbc-b{z-index:1}
+button.mbc-pl{display:grid;place-items:center;padding:0;border:0;cursor:pointer;color:var(--ink);overflow:visible}
+.mbc-badge{position:relative;display:grid;place-items:center;width:76%;height:76%;border:0;border-radius:32%;background:var(--c-other);color:color-mix(in srgb,var(--ink) 88%,var(--paper))}
+.mbc-grid.big button.mbc-pl{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:5px 3px 4px}
+.mbc-grid.big .mbc-badge{flex:none;width:56%;height:auto;aspect-ratio:1}
+.k-home .mbc-badge{background:var(--c-home)}.k-food .mbc-badge{background:var(--c-food)}.k-shop .mbc-badge{background:var(--c-shop)}.k-school .mbc-badge{background:var(--c-school)}.k-work .mbc-badge{background:var(--c-work)}.k-bath .mbc-badge{background:var(--c-bath)}.k-street .mbc-badge{background:var(--c-street);border-radius:50%}.k-med .mbc-badge{background:var(--c-med)}.t-coast .mbc-badge,.t-water .mbc-badge,.t-river .mbc-badge{background:color-mix(in srgb,#3f8fd6 42%,var(--paper))}.t-park .mbc-badge,.t-forest .mbc-badge{background:color-mix(in srgb,#3aa35f 40%,var(--paper))}
+.mbc-pl.new .mbc-badge{opacity:.55}.mbc-pl.new .mbc-lb{color:var(--sub2)}
+.mbc-pl.here .mbc-badge{outline:2px solid var(--acc);outline-offset:2px}
+.mbc-pl.sel .mbc-badge{box-shadow:0 0 0 2px color-mix(in srgb,var(--ink) 55%,var(--paper))}
+.mbc-pl:hover .mbc-badge{filter:brightness(1.04)}
+.mbc-no{display:inline-grid;place-items:center;flex:none;min-width:13px;height:13px;padding:0 3px;border:1px solid var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);font-size:8.5px;font-style:normal;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+.mbc-pl>.mbc-no{position:absolute;left:-4px;top:-4px;z-index:2;min-width:11px;height:11px;padding:0 2px;font-size:7.5px}
+.mbc-grid.big .mbc-pl>.mbc-no{left:3px;top:3px;min-width:14px;height:14px;font-size:8.5px;border-color:color-mix(in srgb,var(--ink) 45%,var(--paper))}
+.mbc-grid.big .mbc-star,.mbc-grid.big .mbc-spark{right:3px;top:3px}
+.mbc-star{position:absolute;right:-3px;top:-4px;z-index:2;display:grid;place-items:center;width:15px;height:15px;border:1px solid var(--ink);border-radius:50%;background:var(--acc);color:var(--paper)}
+.mbc-star svg{fill:currentColor}
+.mbc-spark{position:absolute;right:-2px;top:-3px;z-index:2;display:grid;place-items:center;width:13px;height:13px;border-radius:50%;background:var(--paper);color:var(--acc)}
+.mbc-faces{display:inline-flex;align-items:center;flex:none}.mbc-faces small{margin-left:1px;font-size:8px;color:var(--sub2)}
+.mbc-face{display:inline-grid;place-items:center;width:15px;height:15px;margin-left:-4px;border:1px solid var(--ink);border-radius:50%;background:var(--paper);font-size:9px;line-height:1;overflow:hidden}
+.mbc-face:first-child{margin-left:0}.mbc-face.me{background:var(--acc)}.mbc-face.was{opacity:.6;border-style:dashed}
+.mbc-badge>.mbc-faces{position:absolute;left:calc(100% - 6px);bottom:-1px;z-index:2}.mbc-grid.big .mbc-face{width:17px;height:17px;font-size:10px}
+.mbc-lb{position:absolute;left:50%;bottom:-7px;z-index:3;transform:translateX(-50%);max-width:170%;padding:0 4px;border:1px solid var(--ink);border-radius:999px;background:var(--paper);font-size:8.5px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+.mbc-grid.big .mbc-lb{position:static;transform:none;max-width:100%;padding:0;border:0;background:none;font-size:9.5px;font-weight:600;line-height:1.15;white-space:normal;word-break:keep-all;text-align:center;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mbc-grid.big .mbc-pl.here .mbc-lb{font-weight:800;text-decoration:underline 2px color-mix(in srgb,var(--acc) 60%,transparent);text-underline-offset:2px}
+.mbc-dl{position:relative;z-index:3;align-self:start;justify-self:start;transform:translate(13px,-8px);padding:0 5px;border-radius:999px;background:var(--paper);font-size:8.5px;font-weight:700;color:var(--sub2);white-space:nowrap;pointer-events:none}
+.mbc-edge{display:flex;gap:4px;justify-content:center;flex:none}.mbc-edge-w,.mbc-edge-e{flex-direction:column}
+.mbc-far{display:flex;align-items:center;gap:3px;max-width:100%;padding:1px 6px 1px 2px;border:1.2px dashed var(--ink);border-radius:999px;background:var(--paper);color:var(--ink);font-size:9px;cursor:pointer}
+.mbc-edge-w .mbc-far,.mbc-edge-e .mbc-far{flex-direction:column;padding:3px 2px;border-radius:10px;width:44px}
+.mbc-dash{flex:none;width:12px;border-top:1.5px dashed var(--ink)}.mbc-edge-n .mbc-dash,.mbc-edge-s .mbc-dash{display:none}
+.mbc-edge-e .mbc-far{position:relative}.mbc-edge-w .mbc-dash,.mbc-edge-e .mbc-dash{width:0;height:0;border:0}
+.mbc-edge-n .mbc-far::after,.mbc-edge-s .mbc-far::before{content:'';position:absolute}
+.mbc-edge-n,.mbc-edge-s{position:relative}.mbc-edge-n .mbc-far{margin-bottom:6px;position:relative}.mbc-edge-s .mbc-far{margin-top:6px;position:relative}
+.mbc-edge-n .mbc-far::after{left:50%;top:100%;height:9px;border-left:1.5px dashed var(--ink)}.mbc-edge-s .mbc-far::before{left:50%;bottom:100%;height:9px;border-left:1.5px dashed var(--ink)}
+.mbc-edge-e .mbc-far::before,.mbc-edge-w .mbc-far::after{content:'';position:absolute;top:50%;width:7px;border-top:1.5px dashed var(--ink)}
+.mbc-edge-w .mbc-far{position:relative}.mbc-edge-e .mbc-far::before{right:100%}.mbc-edge-w .mbc-far::after{left:100%}
+.mbc-far-i{display:grid;place-items:center;flex:none;width:19px;height:19px;border:1.2px solid var(--ink);border-radius:50%;background:color-mix(in srgb,var(--acc) 24%,var(--paper))}
+.mbc-far-t{display:flex;flex-direction:column;min-width:0;line-height:1.15;text-align:left}.mbc-far-t b{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:700}.mbc-far-t small{font-size:8px;color:var(--sub2)}
+.mbc-edge-w .mbc-far-t,.mbc-edge-e .mbc-far-t{text-align:center;max-width:100%}
+.mbc-far.sel{border-style:solid;background:color-mix(in srgb,var(--acc) 18%,var(--paper))}.mbc-far.new{opacity:.75}
+.mbc-more{align-self:center;font-size:9px;color:var(--sub2)}
+.mbc-n{position:absolute;right:4px;top:4px;z-index:4;display:grid;place-items:center;width:17px;height:17px;border:1.2px solid var(--ink);border-radius:50%;background:var(--paper);font-size:9px;font-weight:800;pointer-events:none}
+.mbc-wrap:has(.mbc-edge-n) .mbc-n{top:auto;bottom:4px}
+.mbc-legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px;margin:0 0 10px;padding:0;list-style:none}
+.mbc-lg{display:flex;align-items:center;gap:4px;width:100%;min-width:0;padding:2px 3px;border:0;border-radius:6px;background:none;color:var(--ink);font-size:var(--mb-fs-s,10px);text-align:left;cursor:pointer}
+.mbc-lg:hover{background:color-mix(in srgb,var(--acc) 14%,transparent)}.mbc-lg>span:not(.mbc-faces){flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mbc-lg.here{font-weight:700}.mbc-lg.here .mbc-no{background:var(--acc);color:var(--paper)}.mbc-lg.new{color:var(--sub2)}.mbc-lgmore{justify-content:center;color:var(--sub2);text-decoration:underline dashed}
+.mbc-crumbs{display:flex;align-items:center;flex-wrap:wrap;gap:3px;margin:0 0 8px;font-size:var(--mb-fs-s,10px)}
+.mbc-crumbs i{font-style:normal;color:var(--sub2)}
+.mbc-crumbs button,.mbc-crumbs b{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border:1px solid color-mix(in srgb,var(--ink) 45%,var(--paper));border-radius:999px;background:var(--paper);color:var(--ink);font-weight:600;cursor:pointer}
+.mbc-crumbs .cur{background:color-mix(in srgb,var(--acc) 30%,var(--paper));font-weight:700;cursor:default}
+.mbc-plan{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px;margin:0 0 10px;padding:6px;border:1px solid color-mix(in srgb,var(--ink) 22%,var(--paper));border-radius:12px;background:var(--street)}
+.mbc-ftabs{display:flex;gap:3px;margin:0 0 -1px;padding:0 8px}
+.mbc-ftabs button{padding:2px 9px;border:1px solid color-mix(in srgb,var(--ink) 22%,var(--paper));border-bottom:0;border-radius:8px 8px 0 0;background:var(--ground);color:var(--sub2);font-size:var(--mb-fs-s,10px);font-weight:700;cursor:pointer}
+.mbc-ftabs button.on{background:var(--street);color:var(--ink)}.mbc-ftabs button.me::after{content:'';display:inline-block;width:5px;height:5px;margin-left:3px;border-radius:50%;background:var(--acc);vertical-align:middle}
+.mbc-campus{display:grid;justify-content:center;gap:10px;margin:0 0 10px;padding:10px;border:1px solid color-mix(in srgb,var(--ink) 22%,var(--paper));border-radius:12px;background:repeating-linear-gradient(90deg,transparent 0 6px,color-mix(in srgb,var(--ink) 7%,transparent) 6px 7px),var(--street)}
+.mbc-bd{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:62px;padding:6px 3px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:10px;background:var(--c-work);color:var(--ink);cursor:pointer}
+.mbc-bd:nth-of-type(3n+1){background:var(--c-school)}.mbc-bd:nth-of-type(3n+2){background:var(--c-home)}
+.mbc-bd b{max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;text-align:center;line-height:1.15;font-size:var(--mb-fs,12px)}.mbc-bd small{font-size:8.5px;color:var(--sub2)}
+.mbc-bd.here{outline:2px solid var(--acc);outline-offset:2px}.mbc-bd>.mbc-star{right:-4px;top:-5px}.mbc-bd>.mbc-faces{position:absolute;right:-3px;bottom:-4px}
+.mbc-bd0{display:none;min-height:62px;border:1px dashed color-mix(in srgb,var(--ink) 25%,transparent);border-radius:10px}.mbc-arr .mbc-bd0{display:block}
+.mbc-tools{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:0 0 8px}
+.mbc-tool{display:inline-flex;align-items:center;gap:3px;padding:1px 7px;border:1px solid color-mix(in srgb,var(--ink) 40%,var(--paper));border-radius:999px;background:var(--paper);color:var(--ink);font-size:var(--mb-fs-s,10px);cursor:pointer}
+.mbc-tool.on{background:color-mix(in srgb,var(--acc) 34%,var(--paper));font-weight:700}
+.mbc-arr [data-drag]{cursor:grab;touch-action:none}.mbc-arr [data-drag].drag{z-index:9;cursor:grabbing;opacity:.9}
+.mbc-wrap.mbc-arr .mbc-b:not(.mbc-pl){outline:1px dashed color-mix(in srgb,var(--ink) 22%,transparent);outline-offset:-2px}
+.mbc-arrhint{display:flex;align-items:center;gap:4px;margin:-2px 0 8px;font-size:var(--mb-fs-s,10px);color:var(--sub2)}
+.mbc-go{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:6px}.mbc-go>small{display:inline-flex;align-items:center;gap:3px;width:100%;color:var(--sub2);font-size:var(--mb-fs-s,10px)}
+.mbc-opt{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border:1px solid color-mix(in srgb,var(--ink) 40%,var(--paper));border-radius:999px;background:var(--paper);color:var(--ink);font-size:var(--mb-fs-s,10px);font-weight:600;cursor:pointer}
+.mbc-opt.best{background:color-mix(in srgb,var(--acc) 30%,var(--paper))}.mbc-opt:hover{filter:brightness(.97)}
+.mbc-kind{flex:none;padding:0 6px;border-radius:999px;background:var(--ground);font-size:9px;color:var(--sub2)}
+.mbc-ed{margin:0 0 10px;font-size:var(--mb-fs-s,10px)}.mbc-ed>summary{display:inline-flex;align-items:center;gap:3px;min-height:0!important;color:var(--sub2);cursor:pointer;list-style:none}.mbc-ed .mb4-btnrow{margin-top:5px}
+.mbc-fl{flex:1 1 124px;min-width:0;padding:4px;border:1px dashed color-mix(in srgb,var(--ink) 26%,var(--paper));border-radius:9px}
+.mbc-fl.cur{border-style:solid;border-color:color-mix(in srgb,var(--ink) 50%,var(--paper))}
+.mbc-fl h6{display:flex;align-items:center;gap:3px;margin:0 0 4px;font-size:9px;font-weight:700;color:var(--sub2)}.mbc-fl.cur h6{color:var(--ink)}
+.mbc-rooms{display:grid;grid-template-columns:repeat(var(--n,2),minmax(0,150px));justify-content:center;gap:4px}
+.mbc-rm{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:44px;padding:4px 2px;border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);border-radius:7px;background:var(--c-other);color:var(--ink);font-size:9px;font-weight:600;cursor:pointer}
+.mbc-rm>span:not(.mbc-faces){max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all;text-align:center;line-height:1.15}
+.mbc-rm.wide{grid-column:span 2}
+.mbc-rm.ty-room{background:var(--c-home)}.mbc-rm.ty-work{background:var(--c-work)}.mbc-rm.ty-kitchen{background:var(--c-food)}.mbc-rm.ty-store{background:var(--c-other)}.mbc-rm.ty-out{background:var(--c-street)}.mbc-rm.ty-wet{background:var(--c-bath)}.mbc-rm.ty-door{background:var(--c-school)}
+.mbc-rm.ty-stairs,.mbc-rm.ty-lift{background:var(--paper);border:1px dashed color-mix(in srgb,var(--ink) 40%,transparent);min-height:30px}
+.mbc-rm.faint{opacity:.55;border:1px dashed color-mix(in srgb,var(--ink) 40%,transparent)}.mbc-rm.here{outline:2px solid var(--acc);outline-offset:1px}.mbc-rm.sel{box-shadow:0 0 0 2px var(--ink)}
+.mbc-rm>.mbc-star{right:-4px;top:-5px}.mbc-lock{position:absolute;right:2px;top:2px;color:var(--sub2)}.mbc-rm>.mbc-faces{position:absolute;right:-3px;bottom:-4px}
+.mbc-none{display:flex;align-items:center;gap:5px;margin:0;padding:10px 6px;font-size:var(--mb-fs-s,10px);color:var(--sub2)}
+.mbc-h{display:flex;align-items:center;gap:4px;margin:0 0 4px;font-size:var(--mb-fs-s,10px);font-weight:700;color:var(--sub2)}
+.mbc-reach{display:flex;flex-direction:column;gap:3px;margin:0 0 10px;padding:0;list-style:none}
+.mbc-rc{display:flex;align-items:center;gap:5px;width:100%;min-width:0;padding:4px 6px;border:1px solid color-mix(in srgb,var(--ink) 26%,var(--paper));border-radius:8px;background:var(--paper);color:var(--ink);font-size:var(--mb-fs,12px);text-align:left;cursor:pointer}
+.mbc-rc b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:600}.mbc-rc.new{border-style:dashed}
+.mbc-trip{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 5px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);border-radius:999px;background:color-mix(in srgb,var(--acc) 20%,var(--paper))}.mbc-trip small{font-size:9px;color:var(--ink)}
+.mbc-tie{display:grid;place-items:center;flex:none;color:var(--sub2)}
+.mbc-detail{margin:0 0 10px;padding:7px 9px;border:1px solid color-mix(in srgb,var(--ink) 30%,var(--paper));border-radius:12px;background:var(--paper)}
+.mbc-detail h5{display:flex;align-items:center;gap:5px;margin:0 0 5px;font-size:var(--mb-fs,12px)}.mbc-detail h5 b{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.mbc-dr{display:flex;gap:6px;align-items:baseline;margin:2px 0;font-size:var(--mb-fs-s,10px);line-height:1.45}.mbc-dr>i{flex:none;width:12px;color:var(--sub2);transform:translateY(2px)}.mbc-dr>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.mbc-detail .mb4-btnrow{margin-top:6px}
+.mbx-photo{margin-top:8px;border-radius:10px;overflow:hidden;background:var(--fill)}
+.mbx-photo img{display:block;width:100%;max-height:200px;object-fit:cover}
+.mbx-edit{margin-top:10px;padding-top:10px;border-top:1px dashed var(--line);display:flex;flex-direction:column;gap:8px}
+@media (prefers-reduced-motion:no-preference){.mbc-pl.here .mbc-badge{animation:mbc-here 2.4s ease-in-out infinite}@keyframes mbc-here{50%{outline-offset:4px}}}
 
-const ui = { sel: '', edit: '', pinpick: false, add: false };
+.mbc{--street:color-mix(in srgb,var(--ink) 11%,var(--paper))}
+.mbc-scroll{background:color-mix(in srgb,var(--ink) 4%,var(--paper))}
+.mbc-grid{border-radius:14px}
+.mbc-b{box-shadow:0 0 0 2px color-mix(in srgb,var(--paper) 70%,var(--street))}
+button.mbc-pl{rotate:var(--j,0deg);transition:rotate .15s}button.mbc-pl:hover{rotate:0deg}
+.mbc-arr button.mbc-pl{rotate:0deg}
+.sh-village .mbc-scroll{background:color-mix(in srgb,#3aa35f 16%,var(--paper))}.sh-village .mbc-grid{--street:color-mix(in srgb,#c9a96e 34%,var(--paper));background:transparent}.sh-village .mbc-b{border-radius:40% 44% 38% 46%}
+.sh-island .mbc-scroll{background:radial-gradient(circle at 30% 120%,transparent 46%,color-mix(in srgb,#fff 22%,transparent) 47% 52%,transparent 53%) 0 0/16px 10px,var(--water)}.sh-island .mbc-grid{margin:18px auto;border-radius:38%/30%;box-shadow:0 0 0 7px color-mix(in srgb,#e9cf8f 55%,var(--paper))}
+.sh-grid .mbc-grid{border-radius:6px}
+.mbc-peek{display:flex;flex-wrap:wrap;justify-content:center;gap:2px;max-width:96%;margin-top:2px;cursor:zoom-in}
+.mbc-peek i{display:inline-block;max-width:100%;padding:0 4px;border:1px solid color-mix(in srgb,var(--ink) 40%,var(--paper));border-radius:5px;background:var(--paper);font-size:8.5px;font-style:normal;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mbc-peek i.dim{color:var(--sub2);border-style:dashed}
+.mbc-zoom{display:inline-flex;align-items:center;gap:2px}.mbc-zoom b{min-width:34px;font-size:var(--mb-fs-s,10px);text-align:center}.mbc-zoom .mbc-tool{padding:1px 5px}.mbc-tool:disabled{opacity:.4;cursor:default}
+.mbc-shape{height:22px;margin:0;padding:0 4px;border:1px solid color-mix(in srgb,var(--ink) 40%,var(--paper));border-radius:999px;background:var(--paper);color:var(--ink);font-size:var(--mb-fs-s,10px)}
+.mbc-detail{padding:12px 14px;border-width:1.5px;box-shadow:2px 2px 0 color-mix(in srgb,var(--ink) 70%,var(--paper))}
+.mbc-detail h5{gap:8px;margin:0 0 8px;font-size:calc(15px * var(--mb-k,1))}
+.mbc-detail .mbc-dr{font-size:calc(12px * var(--mb-k,1));padding:2px 0}
+.mbc-detail .mbx-photo img{max-height:220px}
+
+i.mbc-b.e-house{opacity:.55;background:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb,var(--ink) 5%,transparent) 60%) ,radial-gradient(circle at 50% 50%,transparent 0 0) ,repeating-linear-gradient(90deg,transparent 0 12%,color-mix(in srgb,#d98f62 24%,var(--lot)) 12% 38%,transparent 38% 50%) 0 22%/100% 30% no-repeat,repeating-linear-gradient(90deg,transparent 0 55%,color-mix(in srgb,#8fa3c8 26%,var(--lot)) 55% 85%,transparent 85% 100%) 0 70%/100% 32% no-repeat,var(--lot)}
+i.mbc-b.e-tree{opacity:.45;background:radial-gradient(circle,color-mix(in srgb,#2f8a4f 34%,transparent) 0 3px,transparent 3.6px) 4px 5px/19px 17px,color-mix(in srgb,#3aa35f 14%,var(--lot));border-radius:38% 44% 36% 46%}
+i.mbc-b.e-lawn{opacity:.45;background:color-mix(in srgb,#3aa35f 18%,var(--lot));border-radius:12px}
+i.mbc-b.e-plaza{opacity:.5;background:radial-gradient(circle,color-mix(in srgb,var(--ink) 14%,transparent) 0 1px,transparent 1.4px) 0 0/8px 8px,color-mix(in srgb,#e9d9b0 32%,var(--lot))}
+.mbc-grid.peek .mbc-badge{width:40%!important}.mbc-grid.peek .mbc-lb{font-size:12px}.mbc-grid.peek .mbc-peek i{font-size:10.5px;padding:1px 6px}
+`;
+const ui = { sel: '', edit: '', pinpick: false, add: false, level: 'all' };
+const CSS_ESC = (v) => String(v).replace(/["\\]/g, '\\$&');
 const toggle = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 export default {
     api: 1, id: 'map', name: '지도', icon: '🗺', color: '#2f9e7a', cost: 'zero',
-    desc: '다녀온 곳을 노선도로 그려요. 누가 어디 있는지, 가는 길, 건물 안까지 보여 줘요. 🧭 장면이 적어 둔 걸 읽기만 해요.',
+    desc: '다녀온 곳을 길과 블록이 있는 지도로 그려요. 누가 어디 있는지, 가는 길, 건물 안(층별 평면도)까지 보여 줘요. 🧭 장면이 적어 둔 걸 읽기만 해요.',
     watch: ['loc', 'with', 'time', 'date', 'mood'],
     start: () => ({ ...newClock(), cur: '', room: '', with: [], P: {}, E: {}, seen: {}, route: { day: 1, list: [] } }),
     reduce,
@@ -451,14 +562,83 @@ export default {
     widgetTitle: '오늘 다닌 길',
     render(el, api) {
         const st = api.store, env = { peek: api.env.peek, kit: api.kit, face: api.kit.face, user: api.env.user, plan: api.isOn?.('schedule') ? nowBy(api.env.peekStore?.('schedule')?.items, api.state(), api.env.peekStore?.('calendar')?.start ?? '') : [] };
-        if (ui.st !== st) Object.assign(ui, { st, sel: '', edit: '', pinpick: false, add: false, busy: false, raw: false, zone: '' });   // another chat: start fresh
+        if (ui.st !== st) Object.assign(ui, { st, sel: '', edit: '', pinpick: false, add: false, busy: false, raw: false, level: 'all', inside: '', room: '', legend: false, bld: '', floor: null, arr: false, undo: null, inedit: false, zoom: 1 });   // another chat: start fresh
+        const want = takeFocus(); if (want) { ui.level = want; ui.inside = ''; ui.room = ''; ui.sel = want === 'in' ? ' ' : ''; }   // (the panel's 시간·장소 line: straight inside where the story is)
         const keyOf = (name) => norm(name);
         const save = () => { api.save(); paint(); };
+        // 「여기로 가기」: the story's clock moves on by the trip, the move is written down (two hand-made lines on the newest
+        // reply, the same ones the reader writes), and the next reply is told once to begin with the arrival. No model call.
+        const travelTo = (name, n) => {
+            const V = ui.V, S = api.state(), p = V?.M.byKey.get(keyOf(name)), o = p && V.cur ? options(V, st, V.cur, p)[n] ?? options(V, st, V.cur, p)[0] : null;
+            if (!p) return;
+            if (!o || !api.fix) { if (api.say(`${name}(으)로 간다.`)) api.toast('입력창에 적어 뒀어요. 고쳐서 보내면 돼요.'); return; }
+            const lines = CM.tripLines(p.name, p.area, o.total);
+            if (!lines.every(([k, v]) => api.fix(k, v))) return;
+            const told = api.direct?.(CM.tripNote(p.name, o, api.env.user || '{{user}}')) === true;
+            if (!told) api.say?.(`${name}에 도착했다.`);
+            ui.sel = ''; ui.edit = '';
+            api.toast(`${o.text} — 이야기 시간이 ${o.total}분 흘렀어요.${told ? ' 다음 답은 도착하는 장면으로 시작해요.' : ' 입력창에 한 줄 적어 뒀어요.'}`);
+            void S; paint();
+        };
+        // 「배치 고치기」: a badge · a building · a room is dragged to another block (mouse, or a finger). Only while the switch is on.
+        const dragWire = () => {
+            if (!ui.arr) return;
+            for (const b of el.querySelectorAll('.mbc-arr [data-drag]')) b.addEventListener('pointerdown', (e) => {
+                if (e.button > 0) return;
+                e.preventDefault();
+                const x0 = e.clientX, y0 = e.clientY; let moved = false;
+                const mv = (m) => { const dx = m.clientX - x0, dy = m.clientY - y0; if (!moved && Math.hypot(dx, dy) < 5) return; moved = true; b.classList.add('drag'); b.style.transform = `translate(${dx}px,${dy}px)`; };
+                const up = (m) => {
+                    document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+                    b.style.transform = ''; b.classList.remove('drag');
+                    if (!moved || m.type === 'pointercancel') return;
+                    b.style.pointerEvents = 'none';
+                    const under = document.elementFromPoint?.(m.clientX, m.clientY); b.style.pointerEvents = '';
+                    drop(b, under);
+                };
+                document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
+            });
+        };
+        // (also called by the tests: what is dropped where)
+        const drop = (b, under) => {
+            const room = b.classList.contains('mbc-rm');
+            if (room) {
+                const to = under?.closest?.('.mbc-rm'), fl = b.dataset.fl; if (!to || to === b || to.dataset.fl !== fl) return false;
+                const names = [...b.parentElement.querySelectorAll('.mbc-rm')].map((x) => x.dataset.drag), was = st.rorder?.[fl] ?? null;
+                (st.rorder ??= {})[fl] = CM.reorder(names, b.dataset.drag, to.dataset.drag);
+                ui.undo = { fl, was }; save(); return true;
+            }
+            const cell = under?.closest?.('[data-c][data-r]'), host = b.closest('[data-grid]'); if (!cell || !host || !host.contains(cell)) return false;
+            const grid = host.dataset.grid === 'sub' ? st.sub?.[ui.V?.M.byKey.get(norm(ui.inside ?? ''))?.key ?? api.state().cur] : st.grid;
+            const r = grid && CM.move(grid, b.dataset.drag, Number(cell.dataset.c), Number(cell.dataset.r));
+            if (!r) return false;
+            ui.undo = { grid, undo: r.undo }; save(); return true;
+        };
+        ui.drop = drop;
         const paint = () => {
+            ui.width = Math.max(180, (el.clientWidth || 300) - 4);
             el.innerHTML = view(api.state(), env, st, ui);
+            if (ui.fresh) { ui.fresh = false; try { api.save(); } catch (e) { /* kept for this visit */ } }   // new places got their blocks: remembered, so they never move
             api.kit.acts(el, {
-                mapsel: (v) => { ui.sel = v; ui.edit = ''; paint(); },
-                edit: (v) => { ui.edit = ui.edit === keyOf(v) ? '' : keyOf(v); if (v) ui.sel = v; paint(); },
+                mapsel: (v) => { ui.sel = v; ui.edit = ''; ui.room = ''; paint(); },
+                lvl: (v) => { ui.level = v === 'in' ? 'in' : 'all'; ui.room = ''; ui.bld = ''; ui.floor = null; ui.edit = ''; ui.sel = v === 'in' ? ' ' : ''; if (v !== 'in') ui.inside = ''; paint(); },
+                inside: (v) => { ui.level = 'in'; ui.inside = v; ui.sel = ' '; ui.room = ''; ui.edit = ''; ui.bld = ''; ui.floor = null; paint(); },
+                room: (v) => { if (ui.arr) return; ui.room = ui.room === v ? '' : v; ui.inedit = !!ui.room && ui.inedit; paint(); },
+                bld: (v) => { if (ui.arr) return; ui.bld = v; ui.room = ''; ui.floor = null; paint(); },
+                floor: (v) => { ui.floor = Number(v); ui.room = ''; paint(); },
+                arr: () => { ui.arr = !ui.arr; paint(); },
+                zoom: (v) => { const i = ZOOMS.indexOf(ZOOMS.includes(ui.zoom) ? ui.zoom : 1); ui.zoom = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i + Number(v)))]; paint(); },
+                shape: (v) => { if (v === 'auto') delete st.shape; else st.shape = v; save(); },
+                undo: () => { const u = ui.undo; ui.undo = null; if (!u) return; if (u.grid) CM.unmove(u.grid, u.undo); else if (u.fl) { if (u.was) st.rorder[u.fl] = u.was; else delete st.rorder[u.fl]; } save(); },
+                trip: (v, b) => travelTo(v, Number(b?.dataset.m ?? 0)),
+                tripset: (v) => { const S = api.state(), k = pairKey(S.cur, keyOf(v)), mins = Math.round(Number(api.kit.val(el, '[data-f="tripmins"]'))), mode = api.kit.val(el, '[data-f="tripmode"]'); if (!(mins > 0) || !CM.MODES[mode]) { api.toast('걸리는 시간을 분으로 적어 주세요.', 'warning'); return; } (st.trip ??= {})[k] = { mode, mins: Math.min(2880, mins) }; save(); },
+                tripclear: (v) => { delete st.trip?.[pairKey(api.state().cur, keyOf(v))]; save(); },
+                addroom: (v) => { const t = api.kit.val(el, '[data-f="newroom"]').slice(0, 60), k = keyOf(v); if (!t) return; const T = ((st.tree ??= {})[k] ??= {}); T.add = [...new Set([...(T.add ?? []), t])].slice(-40); T.del = (T.del ?? []).filter((x) => norm(x) !== norm(t)); ui.inedit = true; save(); },
+                delroom: (v) => { const k = ui.V?.M.byKey.get(norm(ui.inside ?? ''))?.key ?? api.state().cur, T = ((st.tree ??= {})[k] ??= {}); T.add = (T.add ?? []).filter((x) => norm(x) !== norm(v)); T.del = [...new Set([...(T.del ?? []), v])]; ui.room = ''; save(); },
+                renroom: (v) => { const to = api.kit.val(el, '[data-f="renroom"]').slice(0, 60); if (!to || to === v) return; const k = ui.V?.M.byKey.get(norm(ui.inside ?? ''))?.key ?? api.state().cur, T = ((st.tree ??= {})[k] ??= {}); if ((T.add ?? []).includes(v)) T.add = T.add.map((x) => (x === v ? to : x)); else (T.ren ??= {})[v] = to; ui.room = ''; save(); },
+                legend: () => { ui.legend = !ui.legend; paint(); },
+                far: (v) => { const k = keyOf(v), isFar = (st.far ?? []).includes(k) || (!(st.near ?? []).includes(k) && !st.grid?.at?.[k] && el.querySelector(`.mbc-far[data-v="${CSS_ESC(v)}"]`)); st.far = (st.far ?? []).filter((x) => x !== k); st.near = (st.near ?? []).filter((x) => x !== k); (isFar ? st.near : st.far).push(k); save(); },
+                edit: (v) => { ui.edit = ui.edit === keyOf(v) ? '' : keyOf(v); if (v && ui.level !== 'in') ui.sel = v; paint(); },
                 pinpick: () => { ui.pinpick = !ui.pinpick; paint(); },
                 pin: (v) => { const S = api.state(), everyone = [...new Set([...(api.env.user ? [api.env.user] : []), ...S.with, ...Object.keys(S.seen)])]; st.pins = toggle(Array.isArray(st.pins) ? st.pins : everyone, v); save(); },
                 pinall: () => { delete st.pins; save(); },
@@ -484,8 +664,7 @@ export default {
                     if (v && v !== '그 밖') (st.extraArea ??= {})[keyOf(name)] = v;
                     ui.sel = name; ui.edit = ''; save();
                 },
-                go: (v) => { if (api.say(`${v}(으)로 간다.`)) api.toast('입력창에 적어 뒀어요. 고쳐서 보내면 돼요.'); },
-                zone: (v) => { ui.zone = v; ui.sel = ''; ui.edit = ''; paint(); el.scrollIntoView?.({ block: 'start' }); },
+                go: (v) => travelTo(v, 0),
                 geoclear: () => { st.geoPrev = st.geo; delete st.geo; save(); },
                 // 🧭 one model call, out of character: the setting's layout, kept until asked again
                 geo: async () => {
@@ -509,9 +688,19 @@ export default {
                 geoundo: () => { if (!st.geoPrev) return; [st.geo, st.geoPrev] = [st.geoPrev, st.geo]; save(); },
             });
             el.querySelector('[data-f="georaw"]')?.closest('details')?.addEventListener('toggle', (e) => { ui.raw = e.target.open; });
+            el.querySelector('.mbc-ed')?.addEventListener('toggle', (e) => { ui.inedit = e.target.open; });
+            dragWire();
+            // 4.25 ctrl + wheel (a trackpad pinch too) zooms the map, one step per gesture
+            el.querySelector('.mbc-scroll')?.addEventListener('wheel', (e) => {
+                if (!e.ctrlKey) return;
+                e.preventDefault();
+                const now = Date.now(); if (now - (ui.wheelAt ?? 0) < 220) return; ui.wheelAt = now;
+                const i = ZOOMS.indexOf(ZOOMS.includes(ui.zoom) ? ui.zoom : 1), j = Math.max(0, Math.min(ZOOMS.length - 1, i + (e.deltaY < 0 ? 1 : -1)));
+                if (j !== i) { ui.zoom = ZOOMS[j]; paint(); }
+            }, { passive: false });
         };
         paint();
     },
-    css: CSS + ELEV_CSS + BOARD_CSS + '.mbg-raw{width:100%;min-height:150px;font:12px/1.4 ui-monospace,monospace}',
-    _t: { reduce, stationOf, layout, route, floorsOf, view, model, guessKind },
+    css: CSS + '.mbg-raw{width:100%;min-height:150px;font:12px/1.4 ui-monospace,monospace}',
+    _t: { reduce, stationOf, route, view, model, scene, guessKind, options, ui },
 };

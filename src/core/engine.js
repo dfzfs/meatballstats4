@@ -20,6 +20,8 @@ import { compose } from './note.js';
 import { meter } from './meter.js';
 import { cleanText, fingerprint, isReply, isUserTurn, isRecord, body } from './text.js';
 import { tailText, tailWorth } from './share.js';
+import { dayStart } from './report.js';
+import { gate, rosterRule, knownIn, onRoster, PERSON_KEYS, ROSTER_START } from './roster.js';
 
 export const STORE_V = 1;
 // Lines the reader wrote that were not kept, kept beside the record for the "how it was judged" view (small: 6 at most).
@@ -61,6 +63,10 @@ export class Engine {
             // 「요약 확장이랑 같이 쓰기」: a memory extension already tells the main model who people are, where things
             // stand and what day it is — apps keep recording, but leave those lines out of the note
             share: !!cfg.share,
+            // 📌 고정 명단: the names that are tracked (null = the roster is switched off: everyone the story names joins)
+            roster: this._known ? null : this.roster(),
+            onRoster: (name) => this.onRoster(name),
+            cast: { on: this.rosterOn(), names: () => this.roster() ?? [], known: () => this.known(), set: (list) => this.setRoster(list), add: (n) => this.rosterAdd(n), toggle: (on) => { h.cfg().roster = !!on; h.saveCfg(); this.touch(); this.refresh(); h.changed(); } },
             // this app's «for this reply only» lines waited their turn in the reply that just arrived: nothing of it was sent,
             // so nothing is spent (see note.js `side`)
             held: this.side.held.includes(id),
@@ -96,6 +102,62 @@ export class Engine {
     // Index of the newest reply in the chat (-1 when there is none).
     lastReply() { return this.ends().last; }
 
+    // ── 📌 고정 명단 (src/core/roster.js) ──
+    rosterOn() { return this.host.cfg().roster !== false; }
+    mains() { let L = []; try { L = this.host.cast?.() ?? []; } catch (e) { L = []; } if (!L.length) { const c = this.host.names().char; if (c) L = [c]; } return [...new Set(L.map((n) => String(n ?? '').trim()).filter(Boolean))]; }
+    // the names on the roster (null = switched off). A chat without one gets its first roster here: everyone already
+    // known when the chat has records (nothing vanishes), else only the card's own character(s).
+    roster() {
+        if (!this.rosterOn()) return null;
+        const st = this.host.store(false);
+        if (Array.isArray(st?.roster?.names)) return st.roster.names;
+        if (this._seeding) return [];
+        this._seeding = true;
+        let names = [];
+        try {
+            const old = !!st && (Object.values(st.ev ?? {}).some((r) => r?.L?.length) || Object.keys(st.fix ?? {}).length > 0);
+            const lock = st?.apps?.people?.lock;
+            names = lock?.on && Array.isArray(lock.names) ? [...lock.names] : old ? this.known() : [];
+            if (lock?.on) lock.on = false;   // 4.21's «인물 고정» became this roster
+            // 4.25 a first roster holds at most ROSTER_START people: the card's own character(s) first, then whoever
+            // the records met first. Anyone else is offered later as «명단 밖» (one tap adds) — never pulled in by itself.
+            const mains = this.mains().slice(0, ROSTER_START);
+            for (const n of mains) if (!onRoster(names, n)) names.push(n);
+            const main = (n) => mains.some((m) => onRoster([m], n));
+            let room = ROSTER_START - names.filter(main).length;
+            names = names.filter((n) => main(n) || room-- > 0);   // (the order they were met is kept)
+            if (st) { st.roster = { v: 1, names, seed: old ? 'known' : 'card' }; this.host.saveChat(); }
+        } finally { this._seeding = false; }
+        return names;
+    }
+    aliasMap() { return this.host.store(false)?.apps?.people?.alias ?? {}; }
+    allow(note = false) { const names = this.roster(); return names ? gate(names, { user: this.host.names().user, alias: this.aliasMap(), out: note ? (n) => this.noteOutside(n) : null }) : null; }
+    onRoster(name) { const names = this.roster(); return !names || onRoster(names, name, { user: this.host.names().user, alias: this.aliasMap() }); }
+    // everyone the chat's records name, hidden ones too (one extra walk; only for the roster screen and the first roster)
+    known() {
+        const st = this.host.store(false), was = this.folding;
+        this.folding = true; this._known = true;
+        try { return knownIn(fold({ chat: this.host.chat(), records: st?.ev ?? {}, fixes: st?.fix ?? {}, reg: this.reg, envOf: this.envOf, plain: true }), this.host.names().user); }
+        catch (e) { return []; } finally { this.folding = was; this._known = false; }
+    }
+    setRoster(list) {
+        const st = this.host.store(true), names = [...new Set((list ?? []).map((n) => String(n ?? '').trim().slice(0, 40)).filter(Boolean))];
+        st.roster = { v: 1, names, seed: st.roster?.seed ?? 'hand' };
+        this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
+        return names;
+    }
+    // 4.24 who the reader said is present but is not on the roster: kept in memory only (this session, this chat; never
+    // saved), newest first, offered on the 사람 card as «명단 밖» until added or waved off
+    noteOutside(name) {
+        const t = String(name ?? '').trim();
+        if (!t || t.length > 40) return;
+        if ((this.host.store(false)?.roster?.no ?? []).some((x) => String(x).toLowerCase() === t.toLowerCase())) return;
+        this._out = (this._out ?? []).filter((x) => x !== t); this._out.unshift(t); this._out.length = Math.min(this._out.length, 6);
+    }
+    outside() { const names = this.roster(); if (!names) return []; return (this._out ?? []).filter((n) => !onRoster(names, n, { user: this.host.names().user, alias: this.aliasMap() })).slice(0, 4); }
+    rosterNo(name) { const st = this.host.store(true); st.roster ??= { v: 1, names: this.roster() ?? [], seed: 'hand' }; st.roster.no = [...new Set([...(st.roster.no ?? []), String(name)])].slice(-30); this._out = (this._out ?? []).filter((x) => x !== name); this.host.saveChat(); this.host.changed(); }
+    rosterAdd(name) { const cur = this.roster(); if (!cur) return false; if (onRoster(cur, name)) return true; this.setRoster([...cur, name]); return true; }
+
     // ── ledger ──
     states() {
         const chat = this.host.chat(), st = this.host.store(false);
@@ -103,7 +165,7 @@ export class Engine {
         if (this.cache.rev === this.rev && this.cache.key === key) return this.cache.S;
         let S = {};
         this.folding = true;
-        try { S = fold({ chat, records: st?.ev ?? {}, fixes: st?.fix ?? {}, reg: this.reg, envOf: this.envOf }); } finally { this.folding = false; }
+        try { S = fold({ chat, records: st?.ev ?? {}, fixes: st?.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow() }); } finally { this.folding = false; }
         this.cache = { rev: this.rev, key, S };
         return S;
     }
@@ -173,13 +235,32 @@ export class Engine {
         if (fixed) this.unfix(i, k, v); else this.cut(i, k, v);
         return this.fix(k, to, i);
     }
+    // 4.24: the newest reply that was read (looking back a few replies only) and its lines, hand fixes included:
+    // { i, fp, L } | null. The panel marks what that reply changed (a small number or a red dot on the rail).
+    lastRead(back = 6) {
+        const st = this.host.store(false), chat = this.host.chat(), allow = this.allow();
+        for (let i = chat.length - 1, n = 0; i >= 0 && n < back; i--) {
+            const m = chat[i];
+            if (!isReply(m)) continue;
+            n++;
+            const fp = fingerprint(m), rec = st?.ev?.[fp], fx = st?.fix?.[fp] ?? [];
+            if (!rec && !fx.length) continue;
+            const L = [];
+            for (const l of [...(rec?.L ?? []), ...fx]) { let v = l[1]; if (allow) { try { v = allow(l[0], l[1]); } catch (e) { v = l[1]; } } if (v != null) L.push([l[0], v]); }
+            return { i, fp, L };
+        }
+        return null;
+    }
     // What was recorded for each reply still in the chat, oldest first: [{ i, fp, L, fixed, fail, D (dropped: [raw, why]), ks, src, cont }]
+    // 📌 고정 명단: lines about people who are not on the roster are left out here too (they stay in the data). A «with»
+    // line that lost a name is shown shorter; its line keeps the words as recorded in `.raw`, so it can still be cut or changed.
     log() {
-        const st = this.host.store(false), out = [];
+        const st = this.host.store(false), out = [], allow = this.allow();
+        const seen = (L) => { if (!allow || !L.length) return L; const o = []; for (const l of L) { let v = l[1]; try { v = allow(l[0], l[1]); } catch (e) { v = l[1]; } if (v == null) continue; if (v === l[1]) { o.push(l); continue; } const x = [l[0], v, ...l.slice(2)]; x.raw = l[1]; o.push(x); } return o; };
         this.host.chat().forEach((m, i) => {
             if (!isReply(m)) return;
             const fp = fingerprint(m), rec = st?.ev?.[fp];
-            out.push({ i, fp, read: !!rec, L: rec?.L ?? [], H: rec?.H ?? [], fixed: st?.fix?.[fp] ?? [], fail: rec?.fail ?? '', D: rec?.D ?? [], ks: rec?.ks ?? '', src: rec?.src ?? '', cont: !!rec?.cont });
+            out.push({ i, fp, read: !!rec, L: seen(rec?.L ?? []), H: seen(rec?.H ?? []), fixed: seen(st?.fix?.[fp] ?? []), fail: rec?.fail ?? '', D: rec?.D ?? [], ks: rec?.ks ?? '', src: rec?.src ?? '', cont: !!rec?.cont });
         });
         return out;
     }
@@ -202,27 +283,41 @@ export class Engine {
         };
         this.folding = true;
         try {
-            if (scene) { before = snap(this.reg.get('scene').start?.(this.envOf('scene'))); fold({ chat, records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, each: (i, S) => { const now = snap(S.scene); one(i, now); before = now; } }); }
+            if (scene) { before = snap(this.reg.get('scene').start?.(this.envOf('scene'))); fold({ chat, records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow(), each: (i, S) => { const now = snap(S.scene); one(i, now); before = now; } }); }
             else chat.forEach((m, i) => one(i, null));
         } catch (x) { /* nothing to hang this time */ } finally { this.folding = false; }
         return out;
+    }
+    // 📋 오늘 현황 (on request only): the states as they stood when the story's current day began, in two walks.
+    // -> { from (first message of the day), before (states then; the apps' starting states when the whole chat is one day), day }
+    dayBegin() {
+        const chat = this.host.chat(), st = this.host.store(false), args = { chat, records: st?.ev ?? {}, fixes: st?.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow() };
+        if (!this.reg.has('scene') || !st?.ev) return { from: 0, before: null, day: null };
+        const days = [];
+        this.folding = true;
+        try {
+            fold({ ...args, each: (i, S) => { days[i] = S.scene?.day ?? null; } });
+            const from = dayStart(Array.from(days, (d) => d ?? null)), day = days.findLast((d) => typeof d === 'number') ?? null;
+            return { from, before: fold({ ...args, upto: from }), day };
+        } catch (x) { return { from: 0, before: null, day: null }; } finally { this.folding = false; }
     }
     // Short labels for one reply's lines, written by the apps that own them (shown under the reply).
     chips(entry) {
         const out = [], envs = {};
         // lines waiting for a yes or no come first, marked ❓
-        for (const [k, v, q] of entry.H ?? []) {
-            const app = this.reg.ownerOf(k);
+        for (const l of entry.H ?? []) {
+            const [k, v, q] = l, app = this.reg.ownerOf(k);
             let c = '';
             try { c = app?.chip ? String(app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))) ?? '') : ''; } catch (e) { c = ''; }
-            out.push({ app: app?.id ?? '', text: `❓ ${c || `${k}: ${v}`}`.slice(0, 44), k, v: String(v), hold: true });
+            out.push({ app: app?.id ?? '', text: `❓ ${c || `${k}: ${v}`}`.slice(0, 44), k, v: String(l.raw ?? v), hold: true });
         }
         let n = -1;
-        for (const [k, v, q] of [...entry.L, ...entry.fixed]) {
+        for (const l of [...entry.L, ...entry.fixed]) {
+            const [k, v, q] = l;
             n++;
             const app = this.reg.ownerOf(k);
             if (!app?.chip) continue;
-            try { const c = app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))); if (c) out.push({ app: app.id, text: String(c).slice(0, 40), k, v: String(v), fixed: n >= entry.L.length }); } catch (e) { /* optional */ }
+            try { const c = app.chip({ k, v, q: q ?? '' }, (envs[app.id] ??= this.envOf(app.id))); if (c) out.push({ app: app.id, text: String(c).slice(0, 40), k, v: String(l.raw ?? v), fixed: n >= entry.L.length }); } catch (e) { /* optional */ }
         }
         return out;
     }
@@ -260,15 +355,16 @@ export class Engine {
         if (!this.reg.keys().length) { this.stats.status = 'no-keys'; return 0; }   // nobody asked for anything: no call
         const st = this.host.store(true);
         st.ev ??= {};
+        this.roster();   // (a new chat gets its roster before the first reading)
         const list = force ? [force] : pending({ chat: this.host.chat(), records: st.ev, max }).reverse();
         let calls = 0;
         this.busy = true;
         try {
             for (const job of list) {
                 const upto = job.i;
-                const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, upto });
+                const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow(), upto });
                 const turn = { text: turnText({ reply: job.reply, user: job.user }), at: job.i, read: Object.keys(st.ev).length, force: !!force };
-                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, reply: job.reply, user: job.user, turn }));
+                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, reply: job.reply, user: job.user, turn, roster: this.roster() }));
                 const ks = sigOf(this.reg, states, this.envOf, turn);   // the keys really asked this time (conditional ones only when due)
                 if (!prompt) break;
                 let answer = '';
@@ -289,7 +385,7 @@ export class Engine {
                     continue;
                 }
                 const text = [job.user, job.reply].join('\n');
-                const { kept, dropped, held } = validate(parseAnswer(answer), { reg: this.reg, text, reply: job.reply, envOf: this.envOf, states });
+                const { kept, dropped, held } = validate(parseAnswer(answer), { reg: this.reg, text, reply: job.reply, envOf: this.envOf, states, allow: this.allow(true), skipped: (n) => { this.stats.rosterSkipped = (this.stats.rosterSkipped ?? 0) + n; } });
                 // a reply that was extended ("continue"): the new lines join what was already recorded for its first part
                 st.ev[job.fp] = { t: Date.now(), L: job.merge ? [...(st.ev[job.fp]?.L ?? []), ...kept] : kept, ks, ...(dropped.length ? { D: dropNote(dropped) } : {}), ...(held.length ? { H: held.map((l) => [...l]) } : {}) };
                 this.stats.kept += kept.length; this.stats.dropped += dropped.length; this.stats.lastDropped = dropped.slice(0, 12);
@@ -333,7 +429,10 @@ export class Engine {
         if (st.fix?.[oldFp]) { st.fix[fp] = st.fix[oldFp]; delete st.fix[oldFp]; }
         this.touch(); this.host.saveChat(); this.refresh(); this.host.changed();
         const added = body(m.mes).slice(oldLen);
-        if (cleanText(added).length < minAdded || !this.reg.keys().length) return 0;
+        // 4.25 a talk from 「미트볼 순간」 written into the reply (it marks the reply): even a short one is read — that is
+        // where a gift changes hands and a mood turns
+        const fromTalk = !!m.extra?.mbm?.done && !!m.extra?.mbm?.note;
+        if (cleanText(added).length < (fromTalk ? Math.min(minAdded, 80) : minAdded) || !this.reg.keys().length) return 0;
         return this.read({ force: { i, fp, reply: added, user: '', merge: true } });
     }
 
@@ -357,9 +456,9 @@ export class Engine {
             for (let at = 0; at < all.length && !ctl.stop; at += batch) {
                 const jobs = all.slice(at, at + batch).filter((j) => { const m = this.host.chat()[j.i]; return m && fingerprint(m) === j.fp; });
                 if (!jobs.length) continue;
-                const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, upto: jobs[0].i });
+                const states = fold({ chat: this.host.chat(), records: st.ev, fixes: st.fix ?? {}, reg: this.reg, envOf: this.envOf, allow: this.allow(), upto: jobs[0].i });
                 const turn = { text: turnText({ jobs }), at: jobs[0].i, read: Object.keys(st.ev).length, force: false };
-                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, jobs, turn }));
+                const prompt = this.withBrief(buildClassifierPrompt({ reg: this.reg, states, envOf: this.envOf, jobs, turn, roster: this.roster() }));
                 const ks = sigOf(this.reg, states, this.envOf, turn);
                 if (!prompt) break;
                 let answer = '';
@@ -371,7 +470,7 @@ export class Engine {
                 if (threw) break;                                            // the connection failed: these replies stay unread and are tried again later
                 const broken = brokenKind(answer);
                 const text = jobs.map((j) => `${j.user}\n${j.reply}`).join('\n');
-                const { kept, dropped, held } = broken ? { kept: [], dropped: [], held: [] } : validate(parseAnswer(answer), { reg: this.reg, text, reply: jobs.map((j) => j.reply).join('\n'), envOf: this.envOf, states });
+                const { kept, dropped, held } = broken ? { kept: [], dropped: [], held: [] } : validate(parseAnswer(answer), { reg: this.reg, text, reply: jobs.map((j) => j.reply).join('\n'), envOf: this.envOf, states, allow: this.allow(true), skipped: (n) => { this.stats.rosterSkipped = (this.stats.rosterSkipped ?? 0) + n; } });
                 for (const j of jobs) {
                     // a line without a number can only belong to a call that read one reply
                     const L = kept.filter((l) => (l.n == null ? jobs.length === 1 : l.n === j.i)).map((l) => [...l]);
@@ -434,7 +533,7 @@ export class Engine {
         this.touch(); this.refresh();
     }
     // The chat on screen changed (switched, swiped, deleted, edited).
-    onChat() { this.touch(); this.refresh(); this.host.changed(); }
+    onChat() { this._out = []; this.touch(); this.refresh(); this.host.changed(); }
     // Everything off: leave no trace in the prompt.
     clear() { for (const slot of ['state', 'now']) if (this.lastPut[slot]) { this.host.put(slot, ''); this.lastPut[slot] = ''; } }
 }

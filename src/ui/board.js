@@ -1,5 +1,6 @@
 // 🗂 the map as a floor guide (층별 안내판): areas stacked by height, places as big tiles you can read without zooming.
 // Everything here is drawn by hand (little SVG icons and faces), so it looks the same on every phone.
+import * as big from './bigico.js';
 import { face } from './kit.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
@@ -34,10 +35,19 @@ const BY_NAME = [
     ['tower', /tower|spire|lighthouse|탑|등대/i],
     ['gate', /gate|bridge|entrance|문\b|다리|입구|관문/i],
 ];
-export function iconOf(kind, name = '') {
+// 4.22: a place's icon is a line drawing of the one big set (src/ui/bigico.js), chosen from its name by the Korean word
+// list; a name that says nothing uses the kind. (The eight tile pictures and this file's own small drawings are not used any more.)
+export function iconOf(kind, name = '') { return big.place(name, P[kind] ? kind : '', 16, 'class="mb4-li mbb-ico"').replace('class="mb4-li" ', ''); }
+
+// ── tile pictures (the mascot's drawing style, img/tiles/): eight kinds; the line icon stays as the fallback ──
+const TILE_BY_ICON = { home: 'home', shop: 'shop', food: 'shop', school: 'school', street: 'street', gate: 'street', hospital: 'clinic', ship: 'harbor', isle: 'harbor', tree: 'park' };
+const TILES = (() => { try { return new URL('../../img/tiles/', import.meta.url).href; } catch (e) { return ''; } })();
+export function tileOf(kind, name = '') {
     const k = BY_NAME.find(([, re]) => re.test(name))?.[0] ?? (P[kind] ? kind : 'other');
-    return `<svg class="mbb-ico" viewBox="0 0 24 24" aria-hidden="true">${P[k]}</svg>`;
+    return TILE_BY_ICON[k] ?? 'place';
 }
+// a picture with the line icon under it; if the picture cannot load, the icon shows instead
+export function picOf(kind, name = '') { return iconOf(kind, name); }
 
 // ── faces: the person's emoji (the same one 👥 인물 shows, or the one picked there) ──
 export function faceOf(name, cls = '') { return `<span class="mbb-face ${cls}" aria-hidden="true">${esc(face(name))}</span>`; }
@@ -86,7 +96,7 @@ export function zoneView(o) {
         const sub = [p.kind === 'other' ? '' : o.kindKo[p.kind], p.fls?.length ? `${p.fls.length}층` : '', p.visits ? '' : '안 가 봄'].filter(Boolean).join(' · ');
         const who = ppl.length ? `<span class="mbb-who">${ppl.slice(0, 3).map((x) => `<span class="mbb-pp ${x.now ? 'now' : ''}">${faceOf(x.name)}<span data-trc="name">${esc(x.name)}</span></span>`).join('')}${ppl.length > 3 ? `<span class="mbb-more">+${ppl.length - 3}</span>` : ''}</span>` : '';
         return `<button class="mbb-tile ${here ? 'here' : ''} ${sel ? 'sel' : ''} ${p.visits ? '' : 'new'}" data-act="mapsel" data-v="${esc(p.name)}">
-            <span class="mbb-top">${iconOf(p.kind, p.name)}${here ? '<span class="mbb-badge">여기</span>' : ord ? `<span class="mbb-ord">${ord}</span>` : ''}</span>
+            <span class="mbb-top">${picOf(p.kind, p.name)}${here ? '<span class="mbb-badge">여기</span>' : ord ? `<span class="mbb-ord">${ord}</span>` : ''}</span>
             <span class="mbb-nm" data-trc="place">${esc(p.name)}</span>${sub ? `<span class="mbb-sub">${esc(sub)}</span>` : ''}${who}</button>`;
     };
     const head = b.name || o.back ? `<header class="mbb-hd big">${artOf(b)}${o.back ? '<button class="mbb-back" data-act="zone" data-v="" aria-label="전체 지역"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>전체 지역</button>' : ''}<span class="mbb-zn"><b data-trc="place">${esc(b.name)}</b>${b.note ? ` <small data-trc="phrase">${esc(b.note)}</small>` : ''}</span></header>` : '';
@@ -95,6 +105,7 @@ export function zoneView(o) {
 }
 
 export const BOARD_CSS = `
+.mbb-pic{display:inline-grid;place-items:center;width:46px;height:46px;flex:none}.mbb-pic img{width:46px;height:46px;object-fit:contain;display:block}.mbb-tile .mbb-pic .mbb-ico{display:none}.mbb-tile .mbb-pic.nopic img{display:none}.mbb-tile .mbb-pic.nopic .mbb-ico{display:block}
 .mbb-zones{display:flex;flex-direction:column;gap:10px}
 .mbb-zone{all:unset;box-sizing:border-box;position:relative;display:flex;align-items:center;gap:8px;min-height:96px;padding:14px 12px 14px 16px;border-radius:18px;border:1px solid var(--line);background:var(--card,#fff);overflow:hidden;cursor:pointer;color:var(--fg)}
 .mbb-zone:hover{border-color:color-mix(in srgb,var(--a) 50%,var(--line))}

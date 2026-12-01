@@ -5,7 +5,7 @@ import { meToUser } from './parse.js';
 
 // chat: messages · records: { fingerprint: { L: [[key, value, quote?], ...] } } · fixes: { fingerprint: [[key, value], ...] } · reg: active apps
 // -> { appId: state }
-export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity, each = null }) {
+export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => ({}), upto = Infinity, each = null, allow = null, plain = false }) {
     const S = {};
     // one env per app for the whole sum (building one walks the chat; nothing in it changes while we add up)
     const envs = new Map(), make = envOf;
@@ -25,6 +25,8 @@ export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => (
             let v = v0;
             try { v = meToUser(k, v0, envOf(app.id)?.user ?? ''); } catch (e) { v = v0; }
             if (v == null) continue;
+            // 📌 고정 명단: a line about someone who is not on the roster stays in the data but is not counted
+            if (allow) { try { v = allow(k, v); } catch (e) { /* counted as written */ } if (v == null) continue; }
             try { app.reduce(S[app.id], { k, v, q: q ?? '', i }, envOf(app.id)); } catch (e) { /* one bad line never breaks the ledger */ }
             for (const w of reg.watchers(k)) { try { w.reduce(S[w.id], { k, v, q: q ?? '', i, watched: true }, envOf(w.id)); } catch (e) { /* same */ } }
         }
@@ -32,7 +34,7 @@ export function fold({ chat = [], records = {}, fixes = {}, reg, envOf = () => (
     }
     // ✏️ what the person set by hand on the screen (kept in the app's own data, no model call): laid over the sum
     // (also when the reader gets the state before a reply, so it judges from the corrected values)
-    for (const app of reg.list()) { if (app.adjust) { try { app.adjust(S[app.id], envOf(app.id)); } catch (e) { /* optional */ } } }
+    if (!plain) for (const app of reg.list()) { if (app.adjust) { try { app.adjust(S[app.id], envOf(app.id)); } catch (e) { /* optional */ } } }
     return S;
 }
 

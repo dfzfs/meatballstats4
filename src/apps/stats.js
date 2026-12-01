@@ -75,19 +75,20 @@ export default {
         const tags = S.tags ?? [];
         el.innerHTML = `${tags.length ? card('🏷 지금 붙어 있는 상태', tags.map((t) => `<div class="mb4-row"><span class="mb4-row-k">${esc(t.name)}</span><span class="mb4-row-v">${t.left != null ? `${t.left >= 24 ? `${Math.ceil(t.left / 24)}일` : `${Math.ceil(t.left)}시간`} 남음` : '끝날 때까지'}${t.dice ? ` · 🎲 ${t.dice > 0 ? '+' : ''}${t.dice}` : ''}</span><button class="mb4-x" data-act="untag" data-v="${esc(t.name)}" aria-label="떼기">✕</button></div>`).join('')) : ''}
         ${card('', `<div class="mb4-gauges one">${B.map((b) => { const n = S.v[b.key] ?? b.max; return `<div class="mb4-gauge"><span>${b.icon} ${esc(b.name)}</span>${bar(n / b.max * 100, tone(n / b.max * 100))}<b>${n}<small>/${b.max}</small></b>
-            <span class="mb4-btnrow tight"><button class="mb4-btn ghost sm" data-act="adj" data-v="${esc(b.key)}=-10">−10</button><button class="mb4-btn ghost sm" data-act="adj" data-v="${esc(b.key)}=+10">＋10</button></span></div>`; }).join('')}</div>`)}
-        <details class="mb4-card"><summary>🏷 상태 붙이기</summary>
+            <span class="mb4-btnrow tight mb4-edonly"><button class="mb4-btn ghost sm" data-act="adj" data-v="${esc(b.key)}=-10">−10</button><button class="mb4-btn ghost sm" data-act="adj" data-v="${esc(b.key)}=+10">＋10</button></span></div>`; }).join('')}</div>`)}
+        <details class="mb4-card mb4-edcard"><summary>🏷 상태 붙이기</summary>
             <div class="mb4-btnrow"><input class="mb4-input" data-f="tag" maxlength="40" placeholder="예: 발목 삠"><input class="mb4-input mb4-short" data-f="tagd" maxlength="5" placeholder="3d · 6h"><input class="mb4-input mb4-short" data-f="tagm" type="number" min="-3" max="3" placeholder="🎲±"><button class="mb4-btn" data-act="tag">붙이기</button></div>
             ${hint('기간을 적으면 이야기 시간이 흐르면서 저절로 떨어져요(🧭 장면 필요). 🎲 숫자는 주사위 보정이에요.')}
         </details>
-        <details class="mb4-card"><summary>🩺 낮을 때 보이는 모습</summary>
+        <details class="mb4-card mb4-edcard"><summary>🩺 낮을 때 보이는 모습</summary>
             ${B.map((b) => `<div class="mb4-hint">${b.icon} ${esc(b.name)} — 절반 아래 · 4분의 1 아래 (영어로 적으면 그대로 가요)</div><div class="mb4-btnrow">${[0, 1].map((n) => `<input class="mb4-input" data-act="sym" data-k="${esc(b.key)}" data-n="${n}" placeholder="${esc(SYMPTOM[b.key]?.[n] ?? (n ? 'badly off' : 'a bit off'))}" value="${esc(st.sym?.[b.key]?.[n] ?? '')}">`).join('')}</div>`).join('')}
         </details>
-        <details class="mb4-card"><summary>⚙️ 수치 고르기</summary>
+        <details class="mb4-card mb4-edcard"><summary>⚙️ 수치 고르기</summary>
             ${B.map((b, n) => `<div class="mb4-row"><span class="mb4-row-v">${b.icon} ${esc(b.name)} <small>(${esc(b.key)})</small></span><input class="mb4-input mb4-short" maxlength="2" data-act="icon" data-v="${n}" value="${esc(b.icon)}" aria-label="아이콘"><label class="mb4-label" style="margin:0">최대<input class="mb4-input mb4-short" type="number" min="1" max="100000" data-act="max" data-v="${n}" value="${b.max}"></label><button class="mb4-x" data-act="del" data-v="${n}" aria-label="지우기">✕</button></div>`).join('')}
             <div class="mb4-btnrow"><input class="mb4-input mb4-short" data-f="icon" maxlength="2" placeholder="🙂"><input class="mb4-input" data-f="name" maxlength="12" placeholder="이름 (예: 허기)"><input class="mb4-input mb4-short" data-f="key" maxlength="16" placeholder="영어 이름"><button class="mb4-btn" data-act="add">추가</button></div>
             ${hint('영어 이름은 답을 읽는 AI가 쓰는 이름이에요 (예: hunger). 수치를 더하거나 빼면 처음부터 다시 세요. 최대를 바꾸면 지금 값은 그 안으로 맞춰져요.')}
-        </details>`;
+        </details>
+        <div class="mb4-hint mb4-viewonly">±10 · 상태 붙이기 · 수치 고르기는 ⋯ → ✏️ 고치기에 있어요.</div>`;
         acts(el, {
             adj: (v) => { api.fix('stat', v); },
             untag: (n) => { api.fix('tag', `-${n}`); },

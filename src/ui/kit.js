@@ -12,9 +12,11 @@ export const face = (name) => CHOSEN.get(String(name ?? '')) ?? FACES[parseInt(h
 // by 📌 고정) is gone from every other app's pick lists too. Without 👥 인물, anyone.
 export function inCast(env) {
     let P = null; try { P = env?.peek?.('people'); } catch (e) { P = null; }
-    if (!P?.list) return () => true;
+    // 📌 고정 명단: never anyone who is not on the roster (threads and logs saved before they were unticked stay hidden)
+    const on = (n) => { try { return env?.onRoster ? env.onRoster(n) !== false : true; } catch (e) { return true; } };
+    if (!P?.list) return on;
     const ok = new Set(Object.values(P.list).filter((p) => p && !p.gone).map((p) => p.name));
-    return (n) => ok.has(n);
+    return (n) => ok.has(n) && on(n);
 }
 // emoji offered when picking a face (any other can be typed)
 export const FACE_PICKS = ['🙂', '😊', '😎', '🤓', '😏', '🥰', '😇', '🤔', '😶', '😤', '🥺', '😴', '🤠', '👻', '🐱', '🐶', '🦊', '🐻', '🐰', '🐼', '🐯', '🦁', '🐸', '🐧', '🌸', '⭐', '🔥', '🍀'];

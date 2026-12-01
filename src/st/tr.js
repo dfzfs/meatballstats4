@@ -5,7 +5,7 @@
 import { ctx, cfg, saveCfg, store, saveChat, toast } from './host.js';
 import { trCfg, modeOf, Dict, Translator, lookup, category, glossList, pack, unpack, aiSystem, needs, CATS } from '../core/tr.js';
 
-const ROOTS = '#mb4-phone .mb4-body, #mb4-phone .mb4-title, #mb4-hud, .mb4-msg';
+const ROOTS = '#mb4-win .mb4-body, #mb4-win .mb4-title, #mb4-panel .mb4-pscroll, #mb4-corners, .mb4-msg';
 const SKIP = 'input, textarea, select, script, style, pre, code, .mb4-notr, .mes_text';
 const src = new WeakMap();          // text node -> { from: original text, to: what we wrote }
 let T = null, chatId = '', engine = null;

@@ -39,8 +39,10 @@ test('🗺 the user is pinned where they are now, with whoever is there', async 
     const el = document.createElement('div');
     (await import(src('apps/map.js'))).default.render(el, await apiFor(t.E, 'map'));
     const kit = await import(src('ui/kit.js')), txt = el.textContent.replace(/\s+/g, ' ');
-    assert.match(txt, new RegExp(`강가${kit.face('보리')}보리`), 'the user has a face where they are now');
-    assert.match(txt, new RegExp(`서점${kit.face('미루')}미루`), 'the person left behind keeps theirs');
+    const faceAt = (place) => [...el.querySelectorAll(`.mbc-pl[data-v="${place}"] .mbc-face`)].map((f) => f.textContent);
+    assert.deepEqual(faceAt('강가'), [kit.face('보리')], 'the user has a face where they are now');
+    assert.ok(el.querySelector('.mbc-pl[data-v="강가"] .mbc-face.me') && el.querySelector('.mbc-pl[data-v="강가"] .mbc-star'), 'mine, with the «여기» star');
+    assert.deepEqual(faceAt('서점'), [kit.face('미루')], 'the person left behind keeps theirs');
     assert.match(txt, /보리 나 · 지금 여기/);
 });
 

@@ -1,13 +1,24 @@
 // Everything that touches the chat application lives in src/st/. This file: saved settings and per-chat data.
 export const KEY = 'meatball4';          // settings key, chat-metadata key, prompt-slot prefix: all our own
-export const VERSION = '4.12.2';
+export const VERSION = '4.26.0';
 
 export const ctx = () => globalThis.SillyTavern.getContext();
 
 const DEFAULTS = { v: 1, on: true, asked: false, paused: false, profile: '', hud: true, chips: true, side: 'right', apps: {}, cards: {} };
+// 4.21 the edge panel. open: unfolded (else the icon rail) · mode: 'over' (lies on the chat) | 'push' (moves the chat aside)
+// layout: 'panel' | 'corner' (the four corners, wide screens only) · sec: which sections are folded shut · show: on the screen at all
+export const PANEL = { open: false, mode: 'over', layout: 'panel', show: true, sec: {} };
 export function cfg() {
     const es = ctx().extensionSettings;
+    const fresh = !es[KEY];
     const s = (es[KEY] ??= structuredClone(DEFAULTS));
+    // 4.19: one look that follows the SillyTavern theme; an old 「겉모습」 value (cozy · theme) stays in the file but is not read
+    // 4.21 🐱 미트볼 콘팩 (the mascot's faces and the reaction stickers) became something you get from the market.
+    // Someone who already used Meatball has seen the mascot all along, so they keep it; a new person starts without it.
+    if (typeof s.conpack !== 'boolean') s.conpack = !fresh && (s.asked === true || Object.keys(s.apps ?? {}).length > 0);
+    if (!s.panel || typeof s.panel !== 'object') s.panel = { ...structuredClone(PANEL), show: !(s.screen === 'off' || s.hud === false) };
+    for (const [k, v] of Object.entries(PANEL)) if (s.panel[k] === undefined) s.panel[k] = structuredClone(v);
+    if (s.side !== 'left' && s.side !== 'right') s.side = 'right';
     for (const [k, v] of Object.entries(DEFAULTS)) if (s[k] === undefined) s[k] = structuredClone(v);
     return s;
 }

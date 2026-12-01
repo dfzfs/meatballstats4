@@ -167,7 +167,7 @@ export default {
 .mb4-sch-chk span { display: inline-block; padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 999px; font-size: 13px; }
 .mb4-sch-chk input:checked + span { background: color-mix(in srgb, var(--a) 16%, var(--card)); border-color: var(--a); color: var(--a); font-weight: 700; }
 .mb4-sch-chk input:focus-visible + span { outline: 2px solid var(--a); outline-offset: 1px; }
-.mb4-phone .mb4-sch-go-btn { width: 100%; margin-top: 12px; min-height: 42px; border-radius: 14px; background: var(--a) !important; color: #fff !important; }
+.mb4-win .mb4-sch-go-btn { width: 100%; margin-top: 12px; min-height: 42px; border-radius: 14px; background: var(--a) !important; color: #fff !important; }
 .mb4-sch-tl { margin: 4px 0 8px; }
 .mb4-sch-wipe { padding: 6px 12px; border: 1.5px solid var(--line); border-radius: 999px; background: transparent; color: var(--fg) !important; font-size: 13px !important; }
 .mb4-sch-ev { position: relative; display: grid; grid-template-columns: 52px 22px 1fr; }
@@ -178,7 +178,7 @@ export default {
 .mb4-sch-ev:last-child .mb4-sch-rail::after { display: none; }
 .mb4-sch-dot { position: relative; z-index: 1; margin-top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--a); box-shadow: 0 0 0 3px color-mix(in srgb, var(--a) 22%, transparent); }
 .mb4-sch-rows { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0 0 16px 4px; }
-.mb4-sch-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--card) 62%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: var(--fg) !important; text-align: left; }
+.mb4-sch-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--fg) 8%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--card) 62%, transparent); color: var(--fg) !important; text-align: left; }
 .mb4-sch-row.shared { background: color-mix(in srgb, var(--a) 12%, color-mix(in srgb, var(--card) 62%, transparent)); border-color: color-mix(in srgb, var(--a) 25%, transparent); }
 .mb4-sch-row > i { flex: none; width: 26px; font-style: normal; font-size: 20px; text-align: center; }
 .mb4-sch-row > span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

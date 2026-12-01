@@ -19,7 +19,7 @@ const ACH = [
     ['word5', '🏅', '믿을 만한 사람', '약속 다섯 개 지키기', (c) => (c.todo?.closed ?? []).filter((p) => (p.st ?? 'kept') === 'kept').length >= 5],
     ['rich', '💰', '두둑한 지갑', '돈이 처음보다 두 배 넘게', (c) => c.wallet && (c.wallet.cash ?? 0) > 0 && (c.wallet.cash ?? 0) >= 2 * Math.max(1, c.walletStart ?? 0) && (c.walletStart ?? 0) > 0],
     ['broke', '🪙', '빈털터리', '돈이 0이 되기', (c) => c.wallet && (c.wallet.cash ?? 1) <= 0 && (c.walletStart ?? 0) > 0],
-    ['collector', '🎒', '수집가', '가방에 물건 10개', (c) => (c.wallet?.items?.length ?? 0) >= 10],
+    ['collector', '🎒', '수집가', '가방에 물건 10개', (c) => ((c.bag ?? c.wallet)?.items?.length ?? 0) >= 10],
     ['secret', '🔓', '드러난 진실', '지켜 온 비밀 하나가 열리기', (c) => (c.secrets?.ev ?? []).some((e) => /revealed|opens|settled/.test(String(e?.kind ?? e?.k ?? e)))],
     ['crit', '🎲', '대성공', '주사위 20', (c) => (c.diceStore?.hist ?? []).some((h) => h.n === 20)],
     ['fumble', '💥', '대실패', '주사위 1', (c) => (c.diceStore?.hist ?? []).some((h) => h.n === 1)],
@@ -28,7 +28,7 @@ const ACH = [
 ];
 function ctxOf(env) {
     const p = (id) => env.peek?.(id) ?? null, s = (id) => env.peekStore?.(id) ?? null;
-    return { scene: p('scene'), map: p('map'), people: p('people'), bonds: p('bonds'), todo: p('todo'), wallet: p('wallet'), walletStart: Number(s('wallet')?.startCash) || 0, secrets: p('secrets'), life: p('life'), diceStore: s('dice'), self: env.store };
+    return { scene: p('scene'), map: p('map'), people: p('people'), bonds: p('bonds'), todo: p('todo'), wallet: p('wallet'), bag: p('bag'), walletStart: Number(s('wallet')?.startCash) || 0, secrets: p('secrets'), life: p('life'), diceStore: s('dice'), self: env.store };
 }
 // -> ids newly earned this time
 function check(env) {

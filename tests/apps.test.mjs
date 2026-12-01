@@ -81,3 +81,9 @@ test('🎬 OOC keeps the 🎨 format choice «📊 표»', async () => {
     assert.match(now, /tables/);
     assert.doesNotMatch(now, /sensory detail/, 'story-style choices stay out of an OOC answer');
 });
+
+import { tileOf } from '../src/ui/board.js';
+test('map tiles: a place gets the picture of its kind, names first', () => {
+    assert.deepEqual([['home', 'Old House'], ['food', 'Corner Bakery'], ['other', 'City Hospital'], ['street', 'Harbor Pier'], ['street', 'Central Park'], ['school', '도서관'], ['work', 'Office'], ['street', 'Main Street']].map(([k, n]) => tileOf(k, n)),
+        ['home', 'shop', 'clinic', 'harbor', 'park', 'school', 'place', 'street']);
+});
