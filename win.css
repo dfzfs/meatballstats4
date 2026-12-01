@@ -204,8 +204,15 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-die path { stroke: rgba(255, 255, 255, .5); stroke-width: 1.2; fill: none; }
 .mb4-die text { fill: #fff; font: 800 26px system-ui, sans-serif; }
 .mb4-die.good polygon:not(.in) { fill: var(--good); } .mb4-die.bad polygon:not(.in) { fill: var(--bad); }
-.mb4-dice-hero { display: flex; align-items: center; gap: 14px; background: var(--mb-fill, transparent); }
-.mb4-dice-t { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.mb4-dice-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 14px; background: var(--mb-fill, transparent); }
+.mb4-dice-t { flex: 1 1 7.5em; display: flex; flex-direction: column; min-width: 7.5em; word-break: keep-all; overflow-wrap: anywhere; }
+.mb4-die-btn { flex: none; padding: 0; border: 0; background: none; cursor: pointer; line-height: 0; border-radius: 50%; }
+.mb4-die-btn:focus-visible { outline: 2px solid var(--a, currentColor); outline-offset: 3px; }
+.mb4-die-btn:hover .mb4-die { transform: rotate(-8deg) scale(1.04); }
+.mb4-die-btn .mb4-die { transition: transform .15s; }
+.mb4-die-btn.rolling .mb4-die { animation: mb4-dspin .7s cubic-bezier(.2, .7, .3, 1); }
+@keyframes mb4-dspin { 0% { transform: rotate(0) scale(1); } 40% { transform: rotate(400deg) scale(.86); } 100% { transform: rotate(720deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .mb4-die-btn.rolling .mb4-die { animation: none; } }
 .mb4-dice-t b { font-size: calc(18.5px * var(--mb-k, 1)); }
 .mb4-dice-w { display: flex; align-items: center; gap: 12px; }
 .mb4-dice-w .mb4-die { width: 54px; height: 54px; }

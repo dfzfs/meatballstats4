@@ -283,7 +283,7 @@ async function say(text, kind = 'say', opt = {}) {
     if (opt.hold && talky) { draw(); return; }                       // «넣기»: kept in the talk, no call
     a.options = []; a.turn++;
     S.busy = true; draw();
-    const got = await askWhole(buildTurnPrompt(a, { max: Number(cfg().max) || 0, lang: cfg().lang, moods: sprites.moods(a.cast?.length > 1 ? '' : a.who), warm: !!cfg().warm, rule: rulesFor(a) }));
+    const got = await askWhole(buildTurnPrompt(a, { max: Number(cfg().max) || 0, lang: cfg().lang, moods: sprites.moods(a.cast?.length > 1 ? '' : a.who), warm: !!cfg().warm, rule: rulesFor(a), opts: cfg().opts !== false }));
     const raw = got.raw;
     S.busy = false;
     if (S.active !== a) return;                                   // closed or the chat changed while waiting

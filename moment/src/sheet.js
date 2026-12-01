@@ -63,7 +63,7 @@ function show(n, jump = true) {
 // Another card of ours (the status screen) that wants the same place.
 export function dock(n) { show(n); }
 export function undock() {}
-export function mount() { if (!css) { css = el('link'); css.rel = 'stylesheet'; css.href = `${base}style.css?v=4.26.0`; document.head.appendChild(css); } }
+export function mount() { if (!css) { css = el('link'); css.rel = 'stylesheet'; css.href = `${base}style.css?v=4.26.1`; document.head.appendChild(css); } }
 export function unmount() { close(); pill(null); react(null); closePop(); rowEl?.remove(); rowEl = null; document.body.classList.remove('mbm-focus'); css?.remove(); css = null; }
 export function close() { kind = 'say'; editing = false; ruleOpen = false; document.body.classList.remove('mbm-focus'); root?.remove(); root = null; lastLen = -1; draft = ''; showLog = false; giftOpen = false; }
 
@@ -279,8 +279,8 @@ export function draw(v, h) {
         }
         const opts = el('div', 'mbm-opts');
         v.options.forEach((o, n) => { const b = el('button', 'mbm-opt'); b.append(el('i', 'mbm-opt-n', String(n + 1)), el('span', '', o)); b.type = 'button'; b.title = o; b.disabled = !!v.busy; b.addEventListener('click', () => h.say(o)); opts.appendChild(b); });
-        if (v.options.length) root.appendChild(opts);
-        else if (v.hook && h.suggest && !v.busy && !v.log.some((m) => m.me)) { const b = el('button', 'mbm-chip mbm-suggest'); b.append(ico('bulb', 12), el('span', '', '선택지 받기')); b.type = 'button'; b.addEventListener('click', h.suggest); root.appendChild(b); }
+        if (v.options.length && (v.type === 'choice' || cfg().opts !== false)) root.appendChild(opts);   // 0.20: 선택지 can be switched off for talks (a 갈림길 always shows its choices)
+        else if (cfg().opts !== false && v.hook && h.suggest && !v.busy && !v.log.some((m) => m.me)) { const b = el('button', 'mbm-chip mbm-suggest'); b.append(ico('bulb', 12), el('span', '', '선택지 받기')); b.type = 'button'; b.addEventListener('click', h.suggest); root.appendChild(b); }
         const row = el('div', 'mbm-row');
         if (v.giving) {                                               // what I am about to hand over with my next line
             const chip = el('div', 'mbm-giving'); { const g = el('span', 'mbm-gift'); g.append(ico('gift', 12), document.createTextNode(`${v.giving} 건네기`)); chip.appendChild(g); }

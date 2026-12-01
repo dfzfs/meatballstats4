@@ -13,7 +13,7 @@ function fakeST(es) {
 }
 
 test('4.26: version, the bundle sits in moment/ with no manifest of its own, pictures come from 미트볼\'s img/', () => {
-    assert.equal(JSON.parse(read('manifest.json')).version, '4.26.0');
+    assert.match(JSON.parse(read('manifest.json')).version, /^4\.26\./);
     assert.ok(existsSync(new URL('../moment/index.js', import.meta.url)));
     assert.equal(existsSync(new URL('../moment/manifest.json', import.meta.url)), false);
     const sheet = read('moment/src/sheet.js');
@@ -50,7 +50,7 @@ test('its settings page is drawn in 미트볼\'s window with 미트볼\'s switch
     const kit = await import('../src/ui/kit.js');
     const body = document.createElement('div');
     M.drawSettings(body, kit);
-    assert.equal(body.querySelectorAll('.mb4-sw input[data-mbm]').length, 12);
+    assert.equal(body.querySelectorAll('.mb4-sw input[data-mbm]').length, 13);
     assert.equal(body.querySelector('select[data-mbm="profile"]').options.length, 2);
     assert.equal(body.querySelector('[data-mbm="on"]'), null, '마켓 is the switch');
     const talk = body.querySelector('[data-mbm="talk"]');
@@ -93,4 +93,32 @@ test('phones have the side panel only: on a narrow screen 화면 꾸미기 and �
     assert.match(w, /phone = panelMod\.narrow\(\), corner = !phone && P\.layout === 'corner'/);
     assert.match(w, /\$\{phone \? kit\.hint\('휴대폰에서는 가장자리 패널만 써요/);
     assert.match(w, /\$\{panelMod\.narrow\(\) \? '' : `<label class="mb4-label">배치<\/label>/);
+});
+
+test('답 끝 기록 한 줄 is hidden even when the emoji are drawn as pictures (<img alt="📅">), a real picture still stops it', async () => {
+    const dom = page();
+    const { stripDrawn } = await import('../src/st/tailhide.js');
+    const mes = '비가 그쳤다.\n\n<meatball4>\n[ 📅 3월 2일 · 🕗 오후 · 📍 골목 빵집 ]\n📌 약속: 하나→보리=먼저 연락하기 💌\n</meatball4>';
+    const em = (c) => `<img class="emoji" alt="${c}" src="e.svg">`;
+    const el = document.createElement('div');
+    el.innerHTML = `<p>비가 그쳤다.</p><p>[ ${em('📅')} 3월 2일 · ${em('🕗')} 오후 · ${em('📍')} 골목 빵집 ]</p><p>${em('📌')} 약속: 하나→보리=먼저 연락하기 ${em('💌')}</p>`;
+    assert.ok(stripDrawn(el, mes));
+    assert.equal(el.innerHTML, '<p>비가 그쳤다.</p>');
+    const el2 = document.createElement('div');
+    el2.innerHTML = `<p>비가 그쳤다.</p><p>${em('📌')} 약속: 하나→보리=먼저 연락하기 💌</p><img src="photo.png">`;
+    assert.equal(stripDrawn(el2, mes), false);
+    dom.window.close();
+});
+
+test('💡 내 답 선택지 can be switched off: the turn prompt asks for none, the card shows none (a 갈림길 keeps its choices)', async () => {
+    globalThis.SillyTavern = { getContext: () => ({ extensionSettings: { meatball_moment: {} } }) };
+    const P = await import('../moment/src/parse.js');
+    const a = { type: 'talk', who: '보리', cast: ['보리'], log: [{ who: '보리', text: '안녕' }], turn: 1 };
+    assert.match(P.buildTurnPrompt(a, {}), /offer three new things/);
+    const off = P.buildTurnPrompt(a, { opts: false });
+    assert.doesNotMatch(off, /offer three new things|1: …/);
+    assert.match(off, /Offer no options/);
+    const { cfg } = await import('../moment/src/cfg.js');
+    assert.equal(cfg().opts, true, 'on by default');
+    assert.match(read('moment/src/sheet.js'), /v\.type === 'choice' \|\| cfg\(\)\.opts !== false/);
 });

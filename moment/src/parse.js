@@ -135,7 +135,7 @@ export function ruleText({ all = '', mine = '', who = '' } = {}) {
     const a = String(all ?? '').trim(), m = String(mine ?? '').trim();
     return [a ? `- In every exchange: ${a}` : '', m ? `- For how ${who || 'this person'} talks and acts (not how {{user}} talks): ${m}` : ''].filter(Boolean).join('\n');
 }
-export function buildTurnPrompt(a, { max = 0, lang = 'story', moods = [], warm = false, rule = '' } = {}) {
+export function buildTurnPrompt(a, { max = 0, lang = 'story', moods = [], warm = false, rule = '', opts = true } = {}) {
     const text = a.type === 'text', last = max > 0 && a.turn >= max - 1, cast = castList(a), many = cast.length > 1;
     const whoSays = many ? 'whoever would answer (one or two of them at most), each as "line: NAME | text | mood"' : `${a.who}'s next reply to {{user}}'s last line`;
     const shape = text ? '1 to 3 short text messages, one per "line:", in texting style' : many ? '1 to 3 sentences of speech per person' : '1 to 3 sentences of speech in one "line:"';
@@ -147,11 +147,11 @@ export function buildTurnPrompt(a, { max = 0, lang = 'story', moods = [], warm =
         `Write ONLY ${whoSays}, in character and consistent with the story so far: ${shape}. ${STYLE[a.type] ?? STYLE.talk} No narration outside the line, nothing said or done by {{user}}.`,
         ...(text ? [] : [INNER(a.who, many)]),
         ...(thinks(a) ? [`${many ? cast.join(' and ') : a.who} cannot hear {{user}}'s thoughts; ${many ? 'they' : a.who} may notice only what would show on {{user}}'s face or body.`] : []),
-        `Then offer three new things {{user}} could answer: first person, one short, complete sentence each (never cut a sentence off), each a different attitude. Write the reply and the options ${LANG[lang] ?? LANG.story}.`,
+        opts ? `Then offer three new things {{user}} could answer: first person, one short, complete sentence each (never cut a sentence off), each a different attitude. Write the reply and the options ${LANG[lang] ?? LANG.story}.` : `Write the reply ${LANG[lang] ?? LANG.story}. Offer no options for {{user}}.`,
         last ? 'This is the last turn: let the reply close the exchange naturally and write "end: yes".' : 'If the exchange has reached a natural end (a goodbye, someone leaves, the matter is settled), write "end: yes"; otherwise "end: no".',
         `If ${many ? 'one of them' : a.who} hands over an object or sends money in this reply, add "gift: <what>"; otherwise leave that line out.`,
         ...(warm ? [`Also judge how {{user}}'s last line landed with ${many ? 'them' : a.who}: "warm: +1" (it pleased or touched them), "warm: 0" (no change) or "warm: -1" (it put them off).`] : []),
-        `Output exactly this and nothing else:\n<moment type="${a.type}" who="${a.who}">\n${lineT}\n1: …\n2: …\n3: …\n${many ? '' : `${moodLine(moods).replace('NAME', a.who)}\n`}${youLine(moods)}\n${warm ? 'warm: 0\n' : ''}end: no\n</moment>`,
+        `Output exactly this and nothing else:\n<moment type="${a.type}" who="${a.who}">\n${lineT}\n${opts ? '1: …\n2: …\n3: …\n' : ''}${many ? '' : `${moodLine(moods).replace('NAME', a.who)}\n`}${youLine(moods)}\n${warm ? 'warm: 0\n' : ''}end: no\n</moment>`,
     ].join('\n\n');
 }
 // Starting an exchange by hand: {{user}} spoke (or texted) first.

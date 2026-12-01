@@ -59,3 +59,15 @@
 :root.mb4-th-game .mb4-dkrow { padding-bottom: 7px; }
 :root.mb4-th-game .mb4-dki > small { font-size: calc(9px * var(--mb-k, 1)); line-height: 1.3; letter-spacing: -0.02em; }
 :root.mb4-th-game .mb4-dki { gap: 6px; }
+
+/* ── 4.26 🎮 미트볼 순간 (its cards in the chat) follow the same theme: it reads --m-* the way 미트볼 reads --mb-* ── */
+:root.mb4-th-candy .mbm { --m-bw: 1px; --m-r1: 12px; --m-r2: 20px; --m-sh: transparent;
+    --m-surface: color-mix(in srgb, var(--mb4-surface, #fffdf9) 66%, transparent); --m-fill: color-mix(in srgb, var(--m-accent) 30%, color-mix(in srgb, #ffffff 40%, transparent)); }
+:root.mb4-th-candy :is(.mbm-card, .mbm-pop, .mbm-past) { border-color: color-mix(in srgb, #ffffff 70%, transparent) !important; background: linear-gradient(160deg, color-mix(in srgb, #ffffff 34%, transparent), color-mix(in srgb, var(--m-accent) 10%, transparent)), var(--m-surface); box-shadow: 0 8px 26px color-mix(in srgb, var(--m-ink) 16%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 70%, transparent); backdrop-filter: blur(12px) saturate(1.35); -webkit-backdrop-filter: blur(12px) saturate(1.35); }
+:root.mb4-th-candy :is(.mbm-chip, .mbm-btn) { border-color: color-mix(in srgb, #ffffff 70%, transparent) !important; }
+:root.mb4-th-game .mbm { --m-bw: 2.5px; --m-r1: 0px; --m-r2: 0px; --m-sh: var(--m-ink); --m-fill: color-mix(in srgb, var(--m-accent) 45%, var(--m-surface)); --m-fill-2: color-mix(in srgb, var(--m-accent) 75%, var(--m-surface)); font-family: 'Galmuri11', 'Galmuri9', 'DungGeunMo', var(--mb4-font, monospace); }
+:root.mb4-th-game :is(.mbm-card, .mbm-pop) { box-shadow: 3px 3px 0 var(--m-ink); }
+:root.mb4-th-game :is(.mbm-chip, .mbm-btn, .mbm-face, .mbm-say, .mbm-bubble, .mbm-die) { border-radius: 0 !important; }
+:root.mb4-th-min .mbm { --m-bw: 0px; --m-sh: transparent; --m-r2: 14px; }
+:root.mb4-th-min :is(.mbm-card, .mbm-pop, .mbm-past) { box-shadow: 0 1px 3px color-mix(in srgb, var(--m-ink) 10%, transparent); }
+:root.mb4-th-min .mbm-chip { border-color: transparent !important; }

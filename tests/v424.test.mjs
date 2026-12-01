@@ -169,8 +169,8 @@ test('roster: a card whose name is not a person — the real character the reade
 });
 
 test('4.24: versions', () => {
-    assert.match(JSON.parse(read('manifest.json')).version, /^4\.2[4-9]\.0$/);
-    assert.match(read('src/st/host.js'), /VERSION = '4\.2[4-9]\.0'/);
+    assert.match(JSON.parse(read('manifest.json')).version, /^4\.2[4-9]\.\d+$/);
+    assert.match(read('src/st/host.js'), /VERSION = '4\.2[4-9]\.\d+'/);
 });
 
 // 4.24: the regex rule that hides 「답 끝 기록 한 줄」 may be switched off (some people switch every rule off at once).
