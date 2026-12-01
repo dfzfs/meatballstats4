@@ -103,7 +103,8 @@ const KEEP = '#mb4-win, #mb4-panel, #mb4-handle, #mb4-corners, #mb4-pmenu, .mb4-
 let awayOn = false;
 function onAway(e) {
     if (!isOpen()) return;
-    if (e.type === 'keydown') { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) { if (menuOpen()) closeMenu(); else close(); } return; }
+    // Esc closes only the top layer: never the window while SillyTavern's own dialog or one of our small pops/menus is up
+    if (e.type === 'keydown') { if (e.key === 'Escape' && !e.defaultPrevented && !document.querySelector('dialog[open], .mb4-pop, #mb4-pmenu') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '')) { if (menuOpen()) closeMenu(); else close(); } return; }
     const t = e.target;
     if (mode !== 'float') return;                        // attached windows stay until «접기» · Esc (the chat is used beside them)
     if (!t?.isConnected || t.closest?.(KEEP)) return;   // (an element redrawn away under the finger is not «outside»)
@@ -285,10 +286,10 @@ function wireGrid(body) {
     body.querySelectorAll('[data-cell]').forEach((b) => {
         let t = 0, at = null;
         const off = () => { clearTimeout(t); t = 0; };
-        b.addEventListener('pointerdown', (e) => { at = { x: e.clientX, y: e.clientY }; off(); t = setTimeout(() => { t = 0; held = true; b.classList.add('mb4-cell-held'); try { navigator.vibrate?.(12); } catch (x) { /* no motor */ } cellMenu(b.dataset.cell); setTimeout(() => b.classList.remove('mb4-cell-held'), 300); }, 480); });
+        b.addEventListener('pointerdown', (e) => { held = false; at = { x: e.clientX, y: e.clientY }; off(); t = setTimeout(() => { t = 0; held = true; b.classList.add('mb4-cell-held'); try { navigator.vibrate?.(12); } catch (x) { /* no motor */ } cellMenu(b.dataset.cell); setTimeout(() => b.classList.remove('mb4-cell-held'), 300); }, 480); });
         b.addEventListener('pointermove', (e) => { if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) > 10) off(); });
         for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, off);
-        b.addEventListener('contextmenu', (e) => { e.preventDefault(); off(); cellMenu(b.dataset.cell); });
+        b.addEventListener('contextmenu', (e) => { e.preventDefault(); if (held) return; off(); cellMenu(b.dataset.cell); });   // (a long press already opened it)
     });
     body.querySelectorAll('[data-cell]').forEach((b) => b.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -407,9 +408,11 @@ async function onCatch(what) {
     } else if (what === 'fill' && !FILL.on) {
         Object.assign(FILL, { on: true, done: 0, total: E.unreadCount(), calls: 0, ctl: {} });
         draw(true);
-        const r = await E.fill({ batch: 3, ctl: FILL.ctl, gap: 1500, onStep: (p) => { Object.assign(FILL, p); if (root.classList.contains('mb4-open') && view === 'home') draw(true); } });
-        FILL.on = false;
-        toast(`답 ${r.done}개를 읽었어요 (AI ${r.calls}번).`);
+        let r = null;
+        try { r = await E.fill({ batch: 3, ctl: FILL.ctl, gap: 1500, onStep: (p) => { Object.assign(FILL, p); if (root.classList.contains('mb4-open') && view === 'home') draw(true); } }); }
+        catch (e) { console.warn('[meatball] fill', e); }
+        finally { FILL.on = false; }   // a failure never leaves 「읽는 중…」 up for good
+        toast(r ? `답 ${r.done}개를 읽었어요 (AI ${r.calls}번).` : '읽다가 멈췄어요. 다시 눌러 주세요.', r ? 'info' : 'warning');
         R.redrawFrame(); draw(true);
     }
 }
@@ -548,6 +551,8 @@ function mountApp(body, id) {
     const api = {
         env, store: env.store, cfg: env.cfg, kit,
         state: () => E.state(id),
+        // is the chat this screen was drawn for still the one open? (a tap call may come back after the chat was switched)
+        same: () => { try { return hasChat() && store(false)?.apps?.[id] === env.store; } catch (e) { return false; } },
         save: () => { saveChat(); saveCfg(); E.touch(); E.refresh(); R.redrawFrame(); },
         fix: (k, v, at) => { const ok = E.fix(k, v, at); if (!ok) toast(E.lastReply() < 0 ? 'AI 답이 하나는 있어야 고칠 수 있어요.' : '그 값은 넣을 수 없어요.', 'warning'); else { clearTimeout(fixDraw); fixDraw = setTimeout(() => draw(true), 0); } return ok; },
         redraw: () => draw(true), toast, close,

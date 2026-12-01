@@ -63,7 +63,7 @@ function show(n, jump = true) {
 // Another card of ours (the status screen) that wants the same place.
 export function dock(n) { show(n); }
 export function undock() {}
-export function mount() { if (!css) { css = el('link'); css.rel = 'stylesheet'; css.href = `${base}style.css?v=4.26.1`; document.head.appendChild(css); } }
+export function mount() { if (!css) { css = el('link'); css.rel = 'stylesheet'; css.href = `${base}style.css?v=4.26.3`; document.head.appendChild(css); } }
 export function unmount() { close(); pill(null); react(null); closePop(); rowEl?.remove(); rowEl = null; document.body.classList.remove('mbm-focus'); css?.remove(); css = null; }
 export function close() { kind = 'say'; editing = false; ruleOpen = false; document.body.classList.remove('mbm-focus'); root?.remove(); root = null; lastLen = -1; draft = ''; showLog = false; giftOpen = false; }
 
@@ -140,7 +140,7 @@ export function draw(v, h) {
     if (!v) { close(); return; }
     const fresh = !root?.isConnected;
     if (!root) root = el('div');
-    else draft = root.querySelector('textarea')?.value ?? draft;
+    else draft = root.querySelector('.mbm-inrow > textarea')?.value ?? draft;   // (the input box, never a ✏️ 고치기 box above it)
     root.className = `mbm mbm-card mbm-${v.type}${fresh ? ' mbm-in' : ''}`;
     root.replaceChildren();
 

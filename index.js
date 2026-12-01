@@ -34,7 +34,7 @@ globalThis.MeatballPack = Object.freeze({
         try {
             const w = String(who ?? '').trim(), m = String(word);
             if (!w || !['closer', 'back', 'same'].includes(m) || cfg().on !== true || !runtime) return false;
-            const E = runtime.engine, user = String(ctx().name1 ?? '').trim();
+            const E = runtime.engine, user = String(ctx().name1 ?? '').trim(), chat = ctx().getCurrentChatId?.();
             if (!E.reg.has('bonds') || !E.reg.has('heart') || !user || w === user) return false;
             // wait until the newest reply is read through (a continued reply is read again for its new part), then
             // count it only when the reader did not already write how `who` moved toward the person in that reply
@@ -47,6 +47,7 @@ globalThis.MeatballPack = Object.freeze({
                 await sleep(4000);
             }
             const lhs = `${w}>${user}`.toLowerCase(), said = (L) => (L ?? []).some((l) => l?.[0] === 'move' && String(l[1]).split('=')[0].trim().toLowerCase() === lhs);
+            if (ctx().getCurrentChatId?.() !== chat) return false;   // the chat was switched while waiting: not this chat's reply
             if (said(rec?.L) || said(store(false)?.fix?.[fp])) return false;
             return E.fix('move', `${w}>${user}=${m}`);
         } catch (e) { return false; }
@@ -117,9 +118,9 @@ function mountLauncher() {
             done = true;
             mountSettings(); mountLauncher();
             if (!cfg().on) return;
-            setTimeout(syncMoment, 800);
             paint();
             await (await loadRuntime()).boot();
+            setTimeout(syncMoment, 800);   // after Meatball is up (it reads globalThis.Meatball once when it starts)
             if (!cfg().asked) toast('🪄 메뉴의 「😼 미트볼」을 눌러 쓸 기능을 골라 주세요.');
         };
         eventSource.on(E.APP_READY, ready);

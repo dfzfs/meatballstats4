@@ -30,7 +30,7 @@ export default {
     desc: '축복 · 저주 · 사건 카드를 뽑아요. 뽑은 카드는 몇 답 동안 이야기에 스며들다 저절로 꺼져요. AI를 부르지 않아요.',
     note(_S, env) { DECK = deckOf(env.cfg); const c = env.store.now; return c && c.left > 0 && DECK[c.n] ? { now: [`${DECK[c.n][4]} Weave it in naturally; never name the card.`] } : null; },
     onReply(env) { DECK = deckOf(env.cfg);
-        const st = env.store, c = st.now, again = env.gen === 'swipe' || env.gen === 'regenerate';
+        const st = env.store, c = st.now, again = env.gen === 'swipe' || env.gen === 'regenerate' || env.gen === 'continue';   // (a continued reply is the same reply, longer)
         if (!c) {
             // «저절로 뽑히게»: about ten quiet replies after the last card, code draws one
             if (!env.cfg.auto || again) return false;
@@ -44,20 +44,20 @@ export default {
         return true;
     },
     hud: (_S, env) => { DECK = deckOf(env.cfg); const c = env.store.now; return c && DECK[c.n] ? [`${DECK[c.n][1]} ${c.left}`] : []; },
-    widget: (_S, env) => { DECK = deckOf(env.cfg); const c = env.store.now; return c && DECK[c.n] ? `<div class="mb4-row"><span class="mb4-row-k">${DECK[c.n][1]} ${esc(DECK[c.n][2])}</span><span class="mb4-row-v">${c.left}답 남음</span></div>` : ''; },
+    widget: (_S, env) => { DECK = deckOf(env.cfg); const c = env.store.now; return c && DECK[c.n] ? `<div class="mb4-row"><span class="mb4-row-k">${esc(DECK[c.n][1])} ${esc(DECK[c.n][2])}</span><span class="mb4-row-v">${c.left}답 남음</span></div>` : ''; },
     widgetTitle: '지금 걸린 운명',
     render(el, api) {
         DECK = deckOf(api.cfg);
         const st = api.store, cfg = api.cfg, c = st.now, d = c ? DECK[c.n] ?? null : null;
         cfg.kinds = cfg.kinds && typeof cfg.kinds === 'object' ? cfg.kinds : {};
         const okKind = (k) => cfg.kinds[k] !== false;
-        el.innerHTML = `${d ? `<div class="mb4-hero mb4-center"><div class="mb4-hero-n">${d[1]}</div><div class="mb4-big">${esc(d[2])}</div><p>${esc(d[3])}</p>${pill(KIND[d[0]][0], KIND[d[0]][1])}<div style="margin-top:8px">${bar((c.left / d[5]) * 100, d[0] === 'curse' ? 'bad' : 'good')}</div><small>${c.left}답 남음</small></div>
+        el.innerHTML = `${d ? `<div class="mb4-hero mb4-center"><div class="mb4-hero-n">${esc(d[1])}</div><div class="mb4-big">${esc(d[2])}</div><p>${esc(d[3])}</p>${pill(KIND[d[0]][0], KIND[d[0]][1])}<div style="margin-top:8px">${bar((c.left / d[5]) * 100, d[0] === 'curse' ? 'bad' : 'good')}</div><small>${c.left}답 남음</small></div>
             <div class="mb4-btnrow"><button class="mb4-btn ghost wide" data-act="drop">🔥 카드 태우기 (지금 끝내기)</button></div>`
         : `<div class="mb4-hero mb4-center"><div class="mb4-hero-n">🃏</div><div class="mb4-big">운명의 카드</div><small>한 번에 한 장만 걸려요</small></div>
             <button class="mb4-btn wide" data-act="draw">🃏 한 장 뽑기 (AI 0회)</button>`}
         ${card('뽑을 종류', `<div class="mb4-chips">${Object.entries(KIND).map(([k, [n]]) => `<button class="mb4-btn ${okKind(k) ? '' : 'ghost '}sm" data-act="kind" data-v="${k}">${n}</button>`).join('')}</div>
             <label class="mb4-sw"><span><b>저절로 뽑히게</b><small>카드가 꺼지고 답이 열 번쯤 지나면 코드가 한 장 뽑아요</small></span><input type="checkbox" data-act="auto" ${cfg.auto ? 'checked' : ''}><i></i></label>`)}
-        ${(st.past ?? []).length ? card('지나간 카드', st.past.filter((p) => DECK[p.n]).slice().reverse().slice(0, 8).map((p) => `<div class="mb4-row mb4-dim"><span class="mb4-row-v">${DECK[p.n][1]} ${esc(DECK[p.n][2])} <small>${KIND[DECK[p.n][0]][0]}</small></span></div>`).join('')) : ''}
+        ${(st.past ?? []).length ? card('지나간 카드', st.past.filter((p) => DECK[p.n]).slice().reverse().slice(0, 8).map((p) => `<div class="mb4-row mb4-dim"><span class="mb4-row-v">${esc(DECK[p.n][1])} ${esc(DECK[p.n][2])} <small>${KIND[DECK[p.n][0]][0]}</small></span></div>`).join('')) : ''}
         ${!d && !(st.past ?? []).length ? empty('🃏', '아직 뽑은 카드가 없어요') : ''}
         ${optCard(cfg, 'deck', D_DECK, { title: '카드', aiLabel: '이 카드가 걸리면 AI에게 하는 말 (영어로 쓰면 더 잘 알아들어요). 새 카드는 다음 답 한 번만 걸려요.' })}
         ${hint('축복 · 저주는 서너 답 동안, 사건은 바로 다음 답 한 번이에요. 같은 답을 다시 뽑아도 카드는 줄지 않아요.')}`;

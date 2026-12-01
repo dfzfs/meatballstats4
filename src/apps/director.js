@@ -94,7 +94,7 @@ export default {
     reduce(S, { v, i }) { S.broke.push({ id: String(v).trim().split(/\s/)[0], i }); if (S.broke.length > 30) S.broke.shift(); },
     stateLines: (_S, env) => allRules(env.cfg ?? {}).filter((r) => r.own && r.mode === 'auto').map((r) => `Watched rule ${r.id}: ${clip(r.text, 160)}`),
     note(S, env) {
-        const st = env.store, cfg = env.cfg, state = [], now = [], last = env.last ?? -1, reroll = env.gen === 'swipe' || env.gen === 'regenerate';
+        const st = env.store, cfg = env.cfg, state = [], now = [], last = env.last ?? -1, reroll = env.gen === 'swipe' || env.gen === 'regenerate' || env.gen === 'continue';   // (continue: the same reply, longer)
         const oocAgain = reroll && st.oocAt != null && st.oocAt === last;   // a reroll of the OOC answer stays OOC
         if (st.ooc || oocAgain) {
             // the question may be in the chat box, 「다음 답 한 번」 or 「이 장면 동안」: whichever was written goes with the OOC line

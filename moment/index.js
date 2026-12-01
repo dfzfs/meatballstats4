@@ -54,7 +54,7 @@ export async function start() {
     if (separate()) return 'separate';
     running = true;
     cfg().on = true; saveCfg();
-    try { (await load()).boot(); } catch (e) { running = false; console.error('[meatball] moment start', e); return 'error'; }
+    try { (await load()).boot(); } catch (e) { running = false; try { mod?.shutdown(); } catch (x) { /* half started: take back what got in */ } console.error('[meatball] moment start', e); return 'error'; }
     if (!running) mod?.shutdown();   // 「지우기」 came while it was loading
     return '';
 }

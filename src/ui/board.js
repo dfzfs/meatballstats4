@@ -26,14 +26,14 @@ const P = {
     gate: '<path d="M4 21V8a8 8 0 0 1 16 0v13"/><path d="M8 21v-9a4 4 0 0 1 8 0v9"/>',
 };
 const BY_NAME = [
-    ['castle', /castle|palace|fortress|keep|chancery|chancellery|성\b|궁|요새|성채/i],
+    ['castle', /castle|palace|fortress|keep|chancery|chancellery|성(?![가-힣])|궁|요새|성채/i],
     ['hospital', /hospital|clinic|infirmary|medical|ward|병원|의무실|진료/i],
-    ['ship', /ship|boat|ferry|galley|deck|cabin|harbou?r|port|dock|배\b|선박|항구|부두|갑판/i],
+    ['ship', /ship|boat|ferry|galley|deck|cabin|harbou?r|port|dock|배(?![가-힣])|선박|항구|부두|갑판/i],
     ['tree', /garden|grove|forest|park|glasshouse|greenhouse|conservatory|숲|정원|온실|공원/i],
     ['lift', /lift|elevator|stair|escalator|승강기|엘리베이터|계단/i],
     ['isle', /isle|island|beach|shore|섬|해변|바닷가/i],
     ['tower', /tower|spire|lighthouse|탑|등대/i],
-    ['gate', /gate|bridge|entrance|문\b|다리|입구|관문/i],
+    ['gate', /gate|bridge|entrance|문(?![가-힣])|다리|입구|관문/i],
 ];
 // 4.22: a place's icon is a line drawing of the one big set (src/ui/bigico.js), chosen from its name by the Korean word
 // list; a name that says nothing uses the kind. (The eight tile pictures and this file's own small drawings are not used any more.)

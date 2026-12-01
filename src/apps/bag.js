@@ -8,9 +8,10 @@ import * as BAG from '../ui/bag.js';
 // "brass key ×2 | from Mara" -> { name, n, from }
 export function itemOf(v) {
     const [head, rest] = String(v).split('|').map((x) => x.trim());
-    const m = head.match(/^(.*?)\s*(?:[x×]\s*(\d+)|\((\d+)\))\s*$/i);
+    // a Latin «x» counts only after a space («key x2»), so «Box 2» or «Xbox 360» stay names; «×» may sit right on the name
+    const m = head.match(/^(.*?)(?:\s+x\s*(\d+)|\s*×\s*(\d+)|\s*\((\d+)\))\s*$/i);
     const from = (rest ?? '').match(/^(?:from|by|gift from)\s+(.+)$/i)?.[1] ?? '';
-    return { name: clip(m ? m[1] : head, 60), n: Math.max(1, Math.min(999, +(m?.[2] ?? m?.[3] ?? 1))), from: clip(from, 40), counted: !!m };
+    return { name: clip(m ? m[1] : head, 60), n: Math.max(1, Math.min(999, +(m?.[2] ?? m?.[3] ?? m?.[4] ?? 1))), from: clip(from, 40), counted: !!m };
 }
 // The groups (second generation): gifts and keepsakes · food · clothes · the rest. Words only.
 const FOOD = /bread|cake|apple|meat|fish|soup|tea|coffee|wine|ale|beer|milk|cheese|egg|rice|candy|snack|lunch|meal|food|빵|떡|사과|고기|생선|국|차|커피|술|맥주|우유|치즈|달걀|계란|밥|사탕|과자|도시락|음식/i;
@@ -54,7 +55,7 @@ export default {
             if (have) { if (it.counted) S.qty[have.toLowerCase()] = (S.qty[have.toLowerCase()] ?? 1) + it.n; }
             else { S.items.push(it.name); if (it.n > 1) S.qty[key] = it.n; }
             if (it.from) S.gift[key] = it.from;
-            if (S.items.length > 60) S.items.shift();
+            if (S.items.length > 60) { const gone = String(S.items.shift()).toLowerCase(); delete S.qty[gone]; delete S.gift[gone]; }   // (its count goes with it)
         } else if (k === 'lost') {
             const it = itemOf(v), at = findItem(S.items, it.name);
             if (at < 0) return;

@@ -38,6 +38,9 @@ const STORE_ACTS = {
     '@lore': { need: 'lore', ko: '📖 설정집에 더하기', line: '@lore: name | trigger words, comma separated | what it is' },
 };
 
+// 4.26.3 «thinking» is a time, not a flag: a reload or a chat switch while waiting never leaves the send button off for good
+const busyNow = (st) => typeof st.busy === 'number' && Date.now() - st.busy < 150000;
+
 export default {
     api: 1, id: 'helper', name: '도우미', icon: '😼', color: '#f2a65a', cost: 'tap',
     desc: '미트볼 고양이에게 말로 시켜요. 「돈 300 넣어 줘」처럼 고칠 걸 말하면 먼저 보여 주고, 확인하면 고쳐요. 기능 질문에도 답해요.',
@@ -46,7 +49,7 @@ export default {
     render(el, api) {
         const st = api.store, H = api.helper;
         st.log = Array.isArray(st.log) ? st.log : [];
-        const last = st.log.at(-1), face = FACE[st.busy ? 'think' : last && !last.me ? last.face : 'idle'] ?? FACE.idle;
+        const last = st.log.at(-1), face = FACE[busyNow(st) ? 'think' : last && !last.me ? last.face : 'idle'] ?? FACE.idle;
         const label = (e) => {
             if (STORE_ACTS[e.k]) return `${STORE_ACTS[e.k].ko}: ${esc(e.v)}`;
             const c = H?.chip(e.k, e.v);
@@ -56,14 +59,14 @@ export default {
             : `<div class="mbx-hm"><img src="${img(FACE[m.face] ?? FACE.idle)}" alt=""><div><p>${esc(m.say)}</p>${m.edits?.length ? `<div class="mbx-edits">${m.edits.map((e, j) => `<label class="mbx-ed${e.done ? ` ${e.done}` : ''}"><input type="checkbox" data-act="tick" data-v="${n}|${j}" ${e.on ? 'checked' : ''} ${e.done ? 'disabled' : ''}><span>${label(e)}${e.done === 'ok' ? ' ✅' : e.done === 'no' ? ' ⚠ 못 고침' : ''}</span></label>`).join('')}
                 ${m.edits.some((e) => !e.done) ? `<div class="mb4-btnrow"><button class="mb4-btn sm" data-act="apply" data-v="${n}">✔ 고르기한 것 고치기</button><button class="mb4-btn ghost sm" data-act="skip" data-v="${n}">안 고칠래</button></div>` : ''}</div>` : ''}</div></div>`);
         el.innerHTML = `<div class="mbx-hhead"><img src="${img(face)}" alt="미트볼 고양이"><div><b>미트볼 도우미</b><small>말로 시키기 · 1번에 AI 1회 · 고치기 전에 꼭 물어봐요</small></div></div>
-        <div class="mbx-hlog">${st.log.length ? '' : `<div class="mbx-hm"><img src="${img(FACE.hi)}" alt=""><div><p>안녕! 고칠 거나 궁금한 거 말해 줘. 아래 질문을 눌러도 돼 🐾</p></div></div>`}${st.log.slice(-16).map((m, i, arr) => msg(m, st.log.length - arr.length + i)).join('')}${st.busy ? `<div class="mbx-hm wait"><img src="${img(FACE.think)}" alt=""><div><p>생각하는 중…</p></div></div>` : ''}</div>
+        <div class="mbx-hlog">${st.log.length ? '' : `<div class="mbx-hm"><img src="${img(FACE.hi)}" alt=""><div><p>안녕! 고칠 거나 궁금한 거 말해 줘. 아래 질문을 눌러도 돼 🐾</p></div></div>`}${st.log.slice(-16).map((m, i, arr) => msg(m, st.log.length - arr.length + i)).join('')}${busyNow(st) ? `<div class="mbx-hm wait"><img src="${img(FACE.think)}" alt=""><div><p>생각하는 중…</p></div></div>` : ''}</div>
         <div class="mbx-hq">${examples(api.env).map((x) => `<button class="mbx-qchip" data-act="ex" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-        <div class="mbx-hin"><textarea class="mb4-input" rows="2" data-f="ask" maxlength="400" placeholder="예: 지금 같이 있는 사람이랑 연인으로 바꿔 줘"></textarea><button class="mb4-btn" data-act="send" ${st.busy ? 'disabled' : ''} aria-label="보내기">➤</button></div>
+        <div class="mbx-hin"><textarea class="mb4-input" rows="2" data-f="ask" maxlength="400" placeholder="예: 지금 같이 있는 사람이랑 연인으로 바꿔 줘"></textarea><button class="mb4-btn" data-act="send" ${busyNow(st) ? 'disabled' : ''} aria-label="보내기">➤</button></div>
         <p class="mb4-hint">고칠 건 목록으로 먼저 보여 줘요. 체크한 것만 「고치기」를 눌러야 바뀌고, 📒 기록에서 되돌릴 수 있어요.${st.log.length ? ' <button class="mb4-link mbx-clear" data-act="clear">대화 지우기</button>' : ''}</p>`;
         const box = el.querySelector('.mbx-hlog'); if (box) box.scrollTop = box.scrollHeight;
         acts(el, {
             ex: (v) => { const t = el.querySelector('[data-f="ask"]'); t.value = v; t.focus(); },
-            clear: () => { st.log = []; api.save(); api.redraw(); },
+            clear: () => { st.log = []; st.busy = false; api.save(); api.redraw(); },
             tick: (v, b) => { const [n, j] = v.split('|').map(Number); const e = st.log[n]?.edits?.[j]; if (e) { e.on = b.checked; api.save(); } },
             skip: (n) => { for (const e of st.log[+n]?.edits ?? []) if (!e.done) e.done = 'skip'; api.save(); api.redraw(); },
             apply: (n) => {
@@ -85,7 +88,8 @@ export default {
             },
             send: async () => {
                 const t = String(el.querySelector('[data-f="ask"]')?.value ?? '').trim(); if (!t) return;
-                st.log.push({ me: true, text: t }); st.busy = true; api.save(); api.redraw();
+                if (busyNow(st)) return;
+                st.log.push({ me: true, text: t }); st.busy = Date.now(); api.save(); api.redraw();
                 const on = H.appsOn(), keys = H.keys(), acts2 = Object.entries(STORE_ACTS).filter(([, a]) => on.some((x) => x.id === a.need));
                 const prompt = `[ROLE] You are 미트볼 도우미, the cat mascot of a roleplay helper phone. Reply in short, friendly, plain Korean (casual speech, at most a light cat touch — no 냥 spam). You can also change what the phone has recorded, but ONLY what the user clearly asks for.
 

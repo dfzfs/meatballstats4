@@ -7,8 +7,20 @@ import { tick, newClock } from '../core/clock.js';
 import { esc, card, hint, acts, val, pill } from '../ui/kit.js';
 import { li } from '../ui/lico.js';
 
-const num = (v) => { const m = String(v).replace(/,/g, '').match(/^\s*([=+-])?\s*(\d+(?:\.\d+)?)/); return m ? { sign: m[1] ?? '+', n: +m[2] } : null; };
-const why = (v) => { const i = String(v).indexOf('|'); return i < 0 ? '' : clip(String(v).slice(i + 1), 40); };
+// the amount before «|»: «-12000», «−12,000», «-₩12,000», «-$20», «-1만 2천원», «+1.2만», «=3억» -> { sign, n } | null
+const UNIT = { 억: 1e8, 만: 1e4, 천: 1e3 };
+export const num = (v) => {
+    const s = String(v).split('|')[0].replace(/[−–]/g, '-').replace(/[,\s₩$€£¥원]/g, '');
+    const m = s.match(/^([=+-])?((?:\d+(?:\.\d+)?(?:억|만|천)?)+)/);
+    if (!m) return null;
+    let n = 0;
+    for (const [, d, u] of m[2].matchAll(/(\d+(?:\.\d+)?)(억|만|천)?/g)) n += +d * (UNIT[u] ?? 1);
+    return Number.isFinite(n) ? { sign: m[1] ?? '+', n: Math.round(n * 100) / 100 } : null;
+};
+// 4.26.3 a loan's money line carries the loan's id («#loan:…» when borrowed, «#repay:…» when paid back): the loan counts
+// only while that line is still in the chat, so swiping the reply away takes the loan (or its repayment) with it
+const LOAN_MARK = /\s*#(loan|repay):([a-z0-9]+)\s*$/i;
+const why = (v) => { const i = String(v).indexOf('|'); return i < 0 ? '' : clip(String(v).slice(i + 1).replace(LOAN_MARK, ''), 40); };
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const signed = (n) => `${n < 0 ? '−' : '+'}${fmt(Math.abs(n))}`;
 // the things themselves moved to 🎒 가방 (4.24); these stay importable from here for older code
@@ -22,7 +34,8 @@ export function regularTotal(st, day) {
 }
 const dayOf = (env) => env.peek?.('scene')?.day ?? null;
 export const cashOf = (S, env) => S.cash + regularTotal(env.store, dayOf(env));
-const openLoans = (st) => (Array.isArray(st.loans) ? st.loans : []).filter((l) => l && !l.paid);
+// a loan made before 4.26.3 has no id and keeps its own «paid» flag
+const openLoans = (st, S) => (Array.isArray(st.loans) ? st.loans : []).filter((l) => l && (l.id ? S?.loan?.[l.id] === 'loan' : !l.paid));
 // what a loan comes to now: simple interest per 30 story days since it was taken (rate in %, 0 = none)
 export const owedNow = (l, day) => { const r = Number(l?.rate) || 0, from = l?.from ?? day; return r > 0 && day != null && from != null ? Math.round(l.owed * (1 + (r / 100) * Math.max(0, Math.floor((day - from) / 30)))) : l.owed; };
 // the amount is known only once the person set «처음 가진 돈» or the story stated a total («=300»): before that,
@@ -43,7 +56,7 @@ export default {
     ],
     watch: ['time', 'date'],   // the story's day, so regular income counts when a spend is judged (only while the scene app is on)
     rules: (env) => [`cash is only about ${env.user || 'the user character'}'s own money. Numbers only when the text gives them.`],
-    start: (env) => ({ cash: Number(env.store.startCash) || 0, log: [], short: [], clock: newClock() }),
+    start: (env) => ({ cash: Number(env.store.startCash) || 0, log: [], short: [], clock: newClock(), loan: {} }),
     // money coming in (or a stated total) twenty times what there was: kept aside until the person confirms
     check({ k, v }, env) {
         if (k !== 'cash') return v.length <= 80;
@@ -58,6 +71,8 @@ export default {
         if (k === 'cash') {
             const x = num(v);
             if (!x) return;
+            const mk = String(v).match(LOAN_MARK);
+            if (mk) (S.loan ??= {})[mk[2]] = mk[1].toLowerCase();
             // spending more than there is is flagged; with the strict rule on it is refused (second generation)
             const had = S.cash + regularTotal(env?.store ?? {}, S.clock.day);   // what is really there: counted cash plus regular money so far
             if (x.sign === '=') S.total = true;
@@ -76,10 +91,10 @@ export default {
     note(S, env) {
         const st = env.store, who = env.user || 'The user character', cash = cashOf(S, env), u = unitOf(env), day = dayOf(env), state = [], now = [];
         const k = known(S, env);
-        if (k && (cash !== 0 || S.log.length || Number(st.startCash) || openLoans(st).length)) state.push(`${who} has ${fmt(cash)}${u}. No other money.`);
+        if (k && (cash !== 0 || S.log.length || Number(st.startCash) || openLoans(st, S).length)) state.push(`${who} has ${fmt(cash)}${u}. No other money.`);
         if (k && cash > 0 && S.short.length) state.push(`Anything costing more than ${fmt(cash)}${u} cannot be bought outright.`);   // only once a reply has overspent
         if (Number(st.meal) > 0) state.push(`Prices: a plain meal costs about ${fmt(st.meal)}${u}; keep other prices in proportion.`);
-        for (const l of openLoans(st).slice(0, 3)) {
+        for (const l of openLoans(st, S).slice(0, 3)) {
             const left = l.due != null && day != null ? l.due - day : null;
             state.push(`${who} owes ${l.lender} ${fmt(owedNow(l, day))}${u}${l.item ? ` (left ${l.item} as security)` : ''}${left == null ? '' : left >= 0 ? `, due in ${left} days` : `, ${-left} days overdue`}.`);
         }
@@ -89,7 +104,7 @@ export default {
         else if (k && cash <= 0 && S.log.length) now.push(`${who} has no money left. Anything that costs money needs another way.`);
         return { state, now };
     },
-    hud: (S, env) => { if (!known(S, env) && !openLoans(env.store).length) return S.log.length ? [`💰 ${signed(S.log.reduce((a, l) => a + l.d, 0))}`] : []; const c = cashOf(S, env), late = openLoans(env.store).some((l) => l.due != null && dayOf(env) != null && l.due < dayOf(env)); return [`💰 ${fmt(c)}`, ...(late ? ['⚠ 빚 연체'] : [])]; },
+    hud: (S, env) => { if (!known(S, env) && !openLoans(env.store, S).length) return S.log.length ? [`💰 ${signed(S.log.reduce((a, l) => a + l.d, 0))}`] : []; const c = cashOf(S, env), late = openLoans(env.store, S).some((l) => l.due != null && dayOf(env) != null && l.due < dayOf(env)); return [`💰 ${fmt(c)}`, ...(late ? ['⚠ 빚 연체'] : [])]; },
     chip: ({ v }) => `💰 ${v.trim().startsWith('=') ? `= ${fmt(num(v).n)}` : signed(num(v).sign === '-' ? -num(v).n : num(v).n)}`,
     widget: (S, env) => { const c = cashOf(S, env), has = known(S, env) || S.log.length > 0 || c !== 0; return has ? `<div class="mb4-money"><b>${fmt(c)}</b> <small>${esc(env.store.unit ?? '')}</small>${S.log.length ? `<span class="mb4-pill ${S.log.at(-1).d < 0 ? 'bad' : 'good'}">${signed(S.log.at(-1).d)}</span>` : ''}</div>` : '<small>아직 적힌 돈이 없어요</small>'; },
     // 💰 지갑 (4.22): money only. What is carried lives in its own window (🎒 가방, src/ui/bag.js).
@@ -104,7 +119,7 @@ export default {
         const has = known(S, env) || S.log.length > 0 || cash !== 0;
         const today = S.log.filter((l) => day == null || l.day == null || l.day === S.clock?.day);
         const inn = today.filter((l) => l.d > 0).reduce((a, l) => a + l.d, 0), out = today.filter((l) => l.d < 0).reduce((a, l) => a - l.d, 0);
-        const loans = st.loans.filter((l) => !l.paid);
+        const loans = openLoans(st, S);
         const form = st._form === 'in' || st._form === 'out' ? st._form : '';
         el.innerHTML = `<section class="mb4-bal${has ? '' : ' none'}" data-bal>
                 <div class="mb4-bal-h"><small>${known(S, env) || !has ? '가진 돈' : '들어오고 나간 돈'}</small><button class="mb4-icobtn" data-act="rules" aria-label="돈 규칙" title="돈 규칙">${li('settings', 14)}</button></div>
@@ -144,8 +159,8 @@ export default {
             jdel: (n) => { st.jobs.splice(+n, 1); save(); },
             radd: () => { const name = val(el, '[data-f="rname"]'), amount = Number(val(el, '[data-f="ramt"]')) || 0, every = val(el, '[data-f="revery"]'); if (name && amount) { st.regular.push({ name, amount, every, from: day ?? 1 }); save(); } },
             rdel: (n) => { st.regular.splice(+n, 1); save(); },
-            borrow: () => { const lender = val(el, '[data-f="lender"]'), owed = Math.abs(Number(val(el, '[data-f="owed"]')) || 0), days = val(el, '[data-f="days"]'); if (!lender || !owed) return; st.loans.push({ lender, owed, from: day, rate: Math.max(0, Math.min(100, Number(val(el, '[data-f="rate"]')) || 0)), due: days !== '' && day != null ? day + Math.abs(+days) : null }); api.save(); api.fix('cash', `+${owed} | ${lender}에게 빌림`); },
-            repay: (n) => { const l = st.loans[+n]; if (!l) return; if (api.fix('cash', `-${owedNow(l, day)} | ${l.lender}에게 갚음`)) { l.paid = true; save(); } },
+            borrow: () => { const lender = val(el, '[data-f="lender"]'), owed = Math.abs(Number(val(el, '[data-f="owed"]')) || 0), days = val(el, '[data-f="days"]'); if (!lender || !owed) return; const id = Date.now().toString(36); if (!api.fix('cash', `+${owed} | ${lender}에게 빌림 #loan:${id}`)) return; st.loans.push({ id, lender, owed, from: day, rate: Math.max(0, Math.min(100, Number(val(el, '[data-f="rate"]')) || 0)), due: days !== '' && day != null ? day + Math.abs(+days) : null }); api.save(); },
+            repay: (n) => { const l = st.loans[+n]; if (!l) return; if (api.fix('cash', `-${owedNow(l, day)} | ${l.lender}에게 갚음${l.id ? ` #repay:${l.id}` : ''}`)) { if (!l.id) l.paid = true; save(); } },
         });
     },
 };

@@ -10,11 +10,11 @@ const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 // ── how a way is travelled ──
 export const TRANSPORT = [
-    ['ship', '배', /ship|boat|ferry|sail|배(?!달)|여객선|유람선|페리|나룻배|뱃길|선박/i],
-    ['plane', '비행기', /plane|flight|fly|air|비행|항공/i],
-    ['train-front', '기차', /train|rail|subway|metro|tram|기차|열차|전철|지하철|전차|철도/i],
-    ['bus', '버스', /bus|coach|버스/i],
-    ['car', '차', /car|taxi|drive|cab|carriage|wagon|차로|차 타|자동차|택시|마차|수레|운전/i],
+    ['ship', '배', /\b(?:ship|boat|ferry|sail(?:ing)?)\b|배(?!달)|여객선|유람선|페리|나룻배|뱃길|선박/i],
+    ['plane', '비행기', /\b(?:plane|flight|fly|flies|flew|air(?:port|plane|ship)?)\b|비행|항공/i],   // (word ends: «stairs» is no flight)
+    ['train-front', '기차', /\b(?:trains?|rail(?:way)?|subway|metro|tram)\b|기차|열차|전철|지하철|전차|철도/i],
+    ['bus', '버스', /\b(?:bus|coach)\b|버스/i],   // («business» is no bus)
+    ['car', '차', /\b(?:car|taxi|drive|cab|carriage|wagon)\b|차로|차 타|자동차|택시|마차|수레|운전/i],
     ['footprints', '걸어서', /walk|foot|step|stairs|걸어|걷|도보|계단|골목/i],
 ];
 const FAR_ICONS = new Set(['ship', 'plane', 'train-front']);
@@ -130,7 +130,7 @@ export function levelOf(text) {
 // what kind of room a name says: the zone's colour and its line icon
 export const ROOM_TYPES = [
     ['stairs', 'stairs-arrow-up-right', /계단|stairs?|stairwell/i], ['lift', 'arrow-up-down', /엘리베이터|승강기|리프트|elevator|\blift\b/i],
-    ['door', 'door-open', /현관|입구|출입구|정문|후문|로비|복도|홀\b|entrance|lobby|hall|corridor|foyer|reception|접수|안내/i],
+    ['door', 'door-open', /현관|입구|출입구|정문|후문|로비|복도|홀(?![가-힣])|entrance|lobby|hall|corridor|foyer|reception|접수|안내/i],
     ['wet', 'bath', /욕실|화장실|샤워|탈의|세면|bath|toilet|restroom|shower|locker/i],
     ['kitchen', 'cooking-pot', /부엌|주방|식당|급식|탕비|매점|카페|kitchen|dining|canteen|pantry|cafeteria|cafe/i],
     ['store', 'warehouse', /창고|보관|다용도|기계실|보일러|차고|서고|storage|store ?room|closet|garage|archive/i],

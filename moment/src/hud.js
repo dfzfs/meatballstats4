@@ -19,13 +19,14 @@ const snapNow = () => (MB() ? snapshot(all(), ctx().name1) : null);
 const carried = () => { const b = st('bag'); if (Array.isArray(b?.items)) return b.items; const w = st('wallet'); return Array.isArray(w?.items) ? w.items : []; };
 export function items() { try { return carried().map((x) => String(typeof x === 'object' && x ? x.name ?? '' : x)).filter(Boolean).slice(-24); } catch (e) { return []; } }
 
+const chatId = () => { try { return ctx().getCurrentChatId?.() ?? ''; } catch (e) { return ''; } };
 // ── the card after a moment ──
 let before = null, pending = null, timer = null, wait = null, card = null;
 export function snap() { before = snapNow(); }
 export function settleAfter(a) {
     if (!before) return;
     const talk = ['talk', 'text', 'call'].includes(a.type);
-    pending = { from: before, who: a.who, type: a.type, at: Date.now(), mes: (ctx().chat?.length ?? 0) - 1,
+    pending = { chat: chatId(), from: before, who: a.who, type: a.type, at: Date.now(), mes: (ctx().chat?.length ?? 0) - 1,
         warm: talk ? Number(a.warmNet) || 0 : 0, gave: talk ? (a.log ?? []).filter((m) => m.me && m.give).map((m) => m.give) : [] };
     before = null;
     clearTimeout(wait); wait = setTimeout(() => { pending = null; }, 120000);   // Meatball never read it: nothing to show
@@ -38,11 +39,13 @@ function onUpdate() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
         if (!pending) return;
+        if (pending.chat !== chatId()) { pending = null; clearTimeout(wait); return; }   // another chat is open now: its states are not this talk's
         const rows = diff(pending.from, snapNow()), p = pending;
         // not read yet: wait for the next update (a talk that changed the mood or carried a gift waits a little, then shows anyway)
         if (!rows.length && !((p.warm || p.gave.length) && Date.now() - p.at > 8000)) return;
         pending = null; clearTimeout(wait);
         const made = await feelAfter(p, rows);
+        if (p.chat !== chatId()) return;
         // what changed, read again after 💗 was settled (미트볼 4 waits until the reply is read through)
         const after = diff(p.from, snapNow());
         if (made && !after.some((r) => r.label === made.label)) after.push(made);

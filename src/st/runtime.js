@@ -254,17 +254,19 @@ async function v3Lore(md) {
     } catch (e) { /* no lorebook */ }
     return '';
 }
+const nothingOld = new Set();   // chats already looked at with nothing to carry (this session): the lorebook is not read again
 async function carry() {
     try {
-        const md = ctx().chatMetadata ?? {};
+        const md = ctx().chatMetadata ?? {}, id = ctx().getCurrentChatId?.() ?? '';
         const st0 = store(false);
-        if ((st0?.carried ?? 0) >= CARRY_V) return;
+        if ((st0?.carried ?? 0) >= CARRY_V || nothingOld.has(id)) return;
         const M = await import('./migrate.js');
         const has = ['meatball_status3', 'meatball_director', 'meatlite', 'statussim'].some((k) => md[k] && typeof md[k] === 'object');
         const apps = has ? M.settingsOnly(md, ctx().chat ?? [], names().user) : {};
         const lore = M.loreSecrets(await v3Lore(md));
+        if ((ctx().getCurrentChatId?.() ?? '') !== id) return;   // the chat was switched while the lorebook was read: never write into the next one
         if (lore.length) apps.secrets = { ...(apps.secrets ?? {}), list: [...(apps.secrets?.list ?? []), ...lore] };
-        if (!has && !lore.length) return;
+        if (!has && !lore.length) { nothingOld.add(id); return; }
         // secrets are added to what is already here (never replacing it); everything else fills only empty places
         const sec = apps.secrets?.list ?? []; delete apps.secrets;
         if (Object.keys(apps).length) engine.adopt({}, apps);

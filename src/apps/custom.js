@@ -33,13 +33,13 @@ export default {
     },
     hud: (S, env) => fields(env).filter((f) => f.on !== false && f.hud).slice(0, 2).map((f) => `${f.icon || '🧩'} ${S.v[f.name] ?? ''}`),
     chip: ({ v }) => `🧩 ${clip(String(v).replace('=', ' '), 22)}`,
-    widget: (S, env) => fields(env).filter((f) => f.on !== false).slice(0, 4).map((f) => (f.type === 'num' ? `<div class="mb4-gauge"><span>${f.icon || '🧩'} ${esc(f.name)}</span><span class="mb4-meter"><i class="mid" style="width:${Math.round(((S.v[f.name] ?? 0) - (f.min ?? 0)) / Math.max(1, (f.max ?? 100) - (f.min ?? 0)) * 100)}%"></i></span><b>${S.v[f.name] ?? 0}</b></div>` : `<div class="mb4-row"><span class="mb4-row-k">${f.icon || '🧩'} ${esc(f.name)}</span><span class="mb4-row-v">${esc(S.v[f.name] ?? '')}</span></div>`)).join(''),
+    widget: (S, env) => fields(env).filter((f) => f.on !== false).slice(0, 4).map((f) => (f.type === 'num' ? `<div class="mb4-gauge"><span>${esc(f.icon || '🧩')} ${esc(f.name)}</span><span class="mb4-meter"><i class="mid" style="width:${Math.round(((S.v[f.name] ?? 0) - (f.min ?? 0)) / Math.max(1, (f.max ?? 100) - (f.min ?? 0)) * 100)}%"></i></span><b>${S.v[f.name] ?? 0}</b></div>` : `<div class="mb4-row"><span class="mb4-row-k">${esc(f.icon || '🧩')} ${esc(f.name)}</span><span class="mb4-row-v">${esc(S.v[f.name] ?? '')}</span></div>`)).join(''),
     widgetTitle: '내 칸',
     render(el, api) {
         const S = api.state(), st = api.store, env = api.env;
         st.fields = Array.isArray(st.fields) ? st.fields : [];
         const F = st.fields;
-        el.innerHTML = `${F.length ? F.map((f, n) => card(`${f.icon || '🧩'} ${esc(f.name)} ${f.on === false ? pill('쉼', 'bad') : ''}${f.slow ? pill('가끔만') : ''}`, `
+        el.innerHTML = `${F.length ? F.map((f, n) => card(`${esc(f.icon || '🧩')} ${esc(f.name)} ${f.on === false ? pill('쉼', 'bad') : ''}${f.slow ? pill('가끔만') : ''}`, `
             ${f.type === 'num' ? `<div class="mb4-gauges one"><div class="mb4-gauge"><span>${f.min ?? 0}–${f.max ?? 100}</span>${bar(((S.v[f.name] ?? 0) - (f.min ?? 0)) / Math.max(1, (f.max ?? 100) - (f.min ?? 0)) * 100, 'mid')}<b>${S.v[f.name] ?? 0}</b></div></div>` : `<p>${esc(S.v[f.name] || '아직 없어요')}</p>`}
             <small class="mb4-dim">${esc(f.what || '')}</small>
             <div class="mb4-btnrow tight"><input class="mb4-input" data-f="v${n}" placeholder="${f.type === 'num' ? '새 숫자 또는 +5 / -3' : '새 값'}" maxlength="80"><button class="mb4-btn ghost sm" data-act="fix" data-v="${n}">고치기</button></div>

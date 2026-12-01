@@ -1,5 +1,6 @@
 // Built into Meatball 4 (was a separately installed app). Fetched only when switched on.
 import { nowBy } from '../core/plan.js';
+import { withMoves } from '../core/names.js';
 import { tick as clockTick, newClock } from '../core/clock.js';
 import { geoPrompt, parseGeo, geoText, matcher } from '../ui/mapgeo.js';
 import * as big from '../ui/bigico.js';
@@ -105,10 +106,9 @@ function reduce(S, { k, v, i }) {
         else if (t.startsWith('=')) S.with = names(t.slice(1)).filter((n) => !/^\(?(?:none|nobody|no one)\)?$/i.test(n)).slice(0, 12);
         else {
             S.with = [...S.with];
-            for (const part of t.split(/\s*[;/]\s*|\s+(?=[+-])/)) {
-                const n = part.slice(1).trim();
-                if (part.startsWith('+') && n && !S.with.includes(n)) S.with.push(n);
-                if (part.startsWith('-')) S.with = S.with.filter((x) => x !== n);
+            for (const [sign, n] of withMoves(t)) {
+                if (sign === '-') S.with = S.with.filter((x) => x !== n);
+                else if (!S.with.includes(n)) S.with.push(n);
             }
         }
         for (const n of before) if (!S.with.includes(n)) unsee(S, n, i);

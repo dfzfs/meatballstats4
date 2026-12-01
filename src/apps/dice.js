@@ -40,6 +40,7 @@ const autoMod = (env) => (env.store.auto === false ? 0 : Math.max(-6, Math.min(6
 const die = (n, tone) => `<svg class="mb4-die ${tone}" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,4 92,27 92,73 50,96 8,73 8,27"/><polygon class="in" points="50,22 78,66 22,66"/><path d="M50 4 50 22M92 27 78 66M8 27 22 66M50 96 78 66M50 96 22 66M92 27 50 22M8 27 50 22M92 73 78 66M8 73 22 66"/><text x="50" y="58" text-anchor="middle">${n}</text></svg>`;
 
 // one roll with the difficulty and modifiers as they are set (the app's own button and the panel's «굴리기»)
+let rolling = false;   // the die is spinning (4.26.1: the die is the button)
 export function quickRoll(env, what = '') {
     const st = env.store;
     st.target ??= 12; st.mod ??= 0; st.hist = Array.isArray(st.hist) ? st.hist : [];
@@ -78,7 +79,7 @@ export default {
             <span class="mb4-dice-t">${v ? `<b class="mb4-${v[2]}">${v[0]}</b><small>${r.n}${r.mod ? ` ${r.mod > 0 ? '+' : '−'} ${Math.abs(r.mod)}` : ''} = ${r.n + r.mod} · 목표 ${r.target}</small><small class="mb4-dim">주사위를 누르면 다시 굴려요</small>` : '<b>주사위를 눌러요</b><small>스무 면 주사위</small>'}</span>
             ${ring(chance(st.target, st.mod + auto), '성공')}</div>
         ${card('무엇을 판정하나요', `<input class="mb4-input" data-f="what" maxlength="120" placeholder="비워도 돼요 (예: 자물쇠 따기)" value="${esc(r?.what ?? '')}">`)}
-        ${card('난이도', `<div class="mb4-chips">${levelsOf(api.cfg).map(([name, t]) => `<button class="mb4-opt${st.target === t ? ' on' : ''}" data-act="target" data-v="${t}">${name} ${t}</button>`).join('')}</div>`)}
+        ${card('난이도', `<div class="mb4-chips">${levelsOf(api.cfg).map(([name, t]) => `<button class="mb4-opt${st.target === t ? ' on' : ''}" data-act="target" data-v="${t}">${esc(name)} ${t}</button>`).join('')}</div>`)}
         ${card('보정', `<div class="mb4-chips">${MODS.map((m) => `<button class="mb4-opt${st.mod === m ? ' on' : ''}" data-act="mod" data-v="${m}">${m > 0 ? `+${m}` : m === 0 ? '±0' : `−${Math.abs(m)}`}</button>`).join('')}</div>${hint('유리하면 ＋, 불리하면 − 를 골라요.')}`)}
         ${card('저절로 붙는 보정', `${P.length ? P.map((p) => `<div class="mb4-row"><span class="mb4-row-k">${esc(p.why)}</span><b class="${p.n < 0 ? 'mb4-bad' : 'mb4-good'}">${p.n > 0 ? '+' : '−'}${Math.abs(p.n)}</b></div>`).join('') + `<div class="mb4-row"><span class="mb4-row-k"><b>합</b></span><b>${auto > 0 ? '+' : auto < 0 ? '−' : '±'}${Math.abs(auto)}</b></div>` : hint('지금은 없어요. ❤️ 수치 · 🧸 생활 · 🧭 장면(오늘 운)을 켜면 여기에 붙어요.')}
             <label class="mb4-sw"><span><b>저절로 보정 쓰기</b></span><input type="checkbox" data-act="auto" ${st.auto !== false ? 'checked' : ''}><i></i></label>
@@ -96,10 +97,12 @@ export default {
             target: (t) => { st.target = +t; api.save(); api.redraw(); },
             mod: (m) => { st.mod = +m; api.save(); api.redraw(); },
             roll: (_v, b) => {
-                if (b.classList.contains('rolling')) return;
+                // (kept here, not on the button: a redraw while it spins draws a fresh button, and a second tap must not roll twice)
+                if (rolling) return;
+                rolling = true;
                 const what = val(el, '[data-f="what"]'), face = b.querySelector('text');
                 const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-                const land = () => { clearInterval(t); quickRoll(env, what); api.save(); api.redraw(); };
+                const land = () => { clearInterval(t); rolling = false; quickRoll(env, what); api.save(); api.redraw(); };
                 b.classList.add('rolling');
                 const t = setInterval(() => { if (face) face.textContent = String(roll(20)); }, 70);
                 setTimeout(land, still ? 120 : 700);

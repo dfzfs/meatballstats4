@@ -5,6 +5,10 @@
 import { esc, card, hint, acts, val, empty, pill, TOD_KO, room } from '../ui/kit.js';
 import { namedDate, anchoredDate, startMs, dayOn, dayDate, utc, dimOf, FUZZY_NOM, tick, newClock, readDate as dateText } from '../core/clock.js';
 import { plain, spendPlain, stamped, spendStamped } from '../core/once.js';
+import { withMoves } from '../core/names.js';
+
+// a picked day is «YYYY-MM-DD»; «u» (date unknown) and «w:…» (a week row) are not days
+const isDay = (p) => /^\d{4}-\d{2}-\d{2}$/.test(String(p ?? ''));
 
 const DAY = 86400000;
 const WD_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -78,7 +82,7 @@ export function replyDays(log, sc, start) {
         for (const [k, v] of [...(e.L ?? []), ...(e.fixed ?? [])]) {
             if (k === 'time' || k === 'date') tick(C, k, v, e.i);
             else if (k === 'loc') loc = String(v);
-            else if (k === 'with') { const t = String(v).trim(); if (t.startsWith('=')) who = t.slice(1).split(/[,，、]/).map((x) => x.trim()).filter((x) => x && !/^\(?(none|nobody|no one|alone)\)?$/i.test(x)); else for (const p of t.split(/\s*[;/]\s*|\s+(?=[+-])/)) { const n = p.slice(1).trim(); if (p.startsWith('+') && n && !who.includes(n)) who.push(n); if (p.startsWith('-')) who = who.filter((x) => x !== n); } }
+            else if (k === 'with') { const t = String(v).trim(); if (t.startsWith('=')) who = t.slice(1).split(/[,，、]/).map((x) => x.trim()).filter((x) => x && !/^\(?(none|nobody|no one|alone)\)?$/i.test(x)); else for (const [sign, n] of withMoves(t)) { if (sign === '-') who = who.filter((x) => x !== n); else if (!who.includes(n)) who.push(n); } }
         }
         const t = C.vague && sc?.vague && C.cal.fz?.from === sc.cal?.fz?.from ? null : dayDate(sc, C.day, start);
         out.push({ i: e.i, day: C.day, key: t == null ? '' : iso(new Date(t)), approx: C.vague, tod: C.tod, loc, with: [...who], read: e.read !== false, fail: e.fail ?? '' });
@@ -319,9 +323,9 @@ export default {
             rollall: () => { const L = rollAll(R, year1); st.lastRoll = L.filter((x) => api.fix('date', x.v, x.i)); api.save(); api.toast(`🎲 답 ${st.lastRoll.length}개의 날짜를 정했어요. 마음에 안 들면 ↩ 되돌리기.`); api.redraw(); },
             unroll: () => { for (const x of st.lastRoll ?? []) api.core?.unfix?.(x.i, 'date', x.v); st.lastRoll = []; api.save(); api.redraw(); },
             year1: (v) => { const n = parseInt(String(v).replace(/[^\d]/g, ''), 10); if (String(v).trim() === '') delete st.year1; else if (n >= 1000 && n <= 9999) st.year1 = n; else { api.toast('네 자리 연도로 적어 주세요. 예: 1524'); return; } save(); },
-            memo: (_v, t) => { const n = (st.notes[pick] ??= {}); n.text = t.value.trim().slice(0, 300); if (!n.text) delete st.notes[pick]; save(); },
-            memotell: (_v, b) => { (st.notes[pick] ??= {}).tell = b.checked; save(); },
-            peek: () => { st.peek = { who: partner, md: pick.slice(5).replace('-', '/'), text: note.text, at: env.last ?? 0 }; api.save(); api.toast(`다음 답에 한 번: ${partner}이(가) 메모를 볼 수 있어요.`); },
+            memo: (_v, t) => { if (!isDay(pick)) return; const n = (st.notes[pick] ??= {}); n.text = t.value.trim().slice(0, 300); if (!n.text) delete st.notes[pick]; save(); },
+            memotell: (_v, b) => { if (!isDay(pick)) return; (st.notes[pick] ??= {}).tell = b.checked; save(); },
+            peek: () => { if (!isDay(pick)) return; st.peek = { who: partner, md: pick.slice(5).replace('-', '/'), text: note.text, at: env.last ?? 0 }; api.save(); api.toast(`다음 답에 한 번: ${partner}이(가) 메모를 볼 수 있어요.`); },
             del: (n) => { st.marks.splice(+n, 1); save(); },
             pin: (n) => { const was = st.marks[+n].pin; st.marks.forEach((x) => delete x.pin); if (!was) st.marks[+n].pin = true; save(); },
             add: () => { const date = val(el, '[data-f="date"]'), label = val(el, '[data-f="label"]'), yearly = el.querySelector('[data-f="yearly"]')?.checked; if (!date || !label) { api.toast('날짜와 이름을 적어 주세요.'); return; } st.marks.push({ date, label, ...(yearly ? { yearly: true } : {}) }); save(); },
@@ -330,7 +334,7 @@ export default {
             cylen: (_v, b) => { st.cycle.len = Math.max(15, Math.min(60, +b.value || 28)); save(); },
             cydur: (_v, b) => { st.cycle.dur = Math.max(1, Math.min(10, +b.value || 5)); save(); },
             // a date when the calendar has one (it stays put whatever happens to the day count), else the story day
-            cystart: () => { const d = start != null ? (pick || iso(new Date(start + (sc.day - 1) * DAY))) : sc.day; if (!st.cycle.starts.includes(d)) st.cycle.starts.push(d); save(); },
+            cystart: () => { const d = start != null ? ((isDay(pick) && pick) || iso(new Date(start + (sc.day - 1) * DAY))) : sc.day; if (!st.cycle.starts.includes(d)) st.cycle.starts.push(d); save(); },
             cydel: (n) => { st.cycle.starts.splice(+n, 1); save(); },
         });
     },

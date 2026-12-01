@@ -86,7 +86,8 @@ export default {
         const st = api.store, cfg = api.cfg, env = api.env, L = lovers(env), who = whoOf(env);
         cfg.kinds = cfg.kinds && typeof cfg.kinds === 'object' ? cfg.kinds : {};
         const log = (st.log ?? []).slice().reverse();
-        for (const x of st.log ?? []) x.seen = true;   // opening this screen = noticed
+        let fresh = false;
+        for (const x of st.log ?? []) if (!x.seen) { x.seen = true; fresh = true; }   // opening this screen = noticed
         el.innerHTML = `${!env.peek('bonds') ? card('', '💞 관계를 켜야 누가 연인인지 알 수 있어요.', 'warn') : ''}
         ${who ? `<div class="mb4-hero mb4-center"><div class="mb4-hero-n">${face(who)}</div><div class="mb4-big">${esc(who)}</div><small>이 사람만 내 폰을 만져요</small></div>` : empty('💌', '아직 연인이 없어요', '💞 관계에서 연인 · 약혼 · 부부가 되면 시작돼요')}
         ${L.length > 1 ? card('누구로 할까요 (한 명만)', `<div class="mb4-chips">${L.map((n) => `<button class="mb4-opt${n === who ? ' on' : ''}" data-act="who" data-v="${esc(n)}">${face(n)} ${esc(n)}</button>`).join('')}</div>`) : ''}
@@ -99,7 +100,7 @@ export default {
             <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="now" ${who ? '' : 'disabled'}>💌 지금 한 번 해 보기</button></div>`)}
         <details class="mb4-card mb4-edcard"><summary>✏️ 몰래 하는 말 고치기 · 더하기 <small>{n} 자리에 연인 이름이 들어가요</small></summary>${Object.keys(D_T).map((k) => optCard(cfg, `t_${k}`, D_T[k], { title: `${KINDS[k].icon} ${KINDS[k].name}`, fields: ['name'] })).join('')}</details>
         ${hint('답이 올 때 코드가 가끔 주사위를 굴려 정해요(연달아 하지 않게 4답은 쉬어요). 바뀐 건 📞 연락 · 📅 달력 · 💰 지갑 · 📌 약속 · 홈 화면에 실제로 보이고, 💌 표시가 붙어요. 💰 · 🎁 · 📌은 그 앱이 켜져 있을 때만 해요.')}`;
-        api.save();
+        if (fresh) api.save();   // (saved only when something was newly noticed: this screen is redrawn on every update)
         optWire(el, cfg, () => { api.save(); api.redraw(); });
         const nm = Object.entries(st.names ?? {});
         api.kit.editMore(el, api, [

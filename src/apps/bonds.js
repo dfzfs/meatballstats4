@@ -151,7 +151,7 @@ export default {
         if (k === 'feel') return !!first(FEELS, s[1]);
         if (k === 'tie') {
             // a "colleagues / friends / family" line on a pair that was not lovers is a label, not an event (v3 v0.5)
-            const prev = env.peek?.('bonds')?.pairs?.[keyOf(...pair(s[0], '-'))]?.tie ?? '';
+            const prev = (env.state ?? env.peek?.('bonds'))?.pairs?.[keyOf(...pair(s[0], '-'))]?.tie ?? '';
             if (!LOVER.test(s[1]) && !BREAK.test(s[1]) && !LOVER.test(prev)) return !(typeof env.text === 'string' && env.text !== '');   // hand corrections still allowed
         }
         return true;

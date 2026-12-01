@@ -74,7 +74,7 @@ export default {
         el.innerHTML = `<div class="mb4-hero mb4-center">${c ? `<div class="mb4-hero-n">${c[0]}</div><div class="mb4-big">${c[1]}</div><p>${esc(c[2])}</p><small>오늘의 운세</small>` : `<div class="mb4-hero-n">🔮</div><div class="mb4-big">오늘의 운세</div><small>이야기 속 하루에 한 번 뽑아요</small>`}</div>
         ${(() => { const T = todayLuck(env, 'fortune'); if (!c || !T) return ''; const parts = [T.n ? `🎲 주사위 ${T.n > 0 ? '+' : '−'}${Math.abs(T.n)}` : '🎲 주사위 보정 없음', `🎯 선택지: ${T.good.good} 좋고 · ${T.bad.bad}`]; return k.hint(`오늘 운이 다른 앱에 닿아요 → ${parts.join(' · ')}`); })()}
         <button class="mb4-btn wide" data-act="draw" ${c ? 'disabled' : ''}>${c ? '내일 다시 뽑을 수 있어요' : '🔮 뽑기 (AI 0회)'}</button>
-        ${k.card('🔮 점 보러 가기', `<div class="mb4-chips">${Object.entries(TELLERS).filter(([, t]) => !t.hidden).map(([id, t]) => `<button class="mb4-opt${m === id ? ' on' : ''}" data-act="method" data-v="${id}">${t.icon} ${t.name}</button>`).join('')}</div>
+        ${k.card('🔮 점 보러 가기', `<div class="mb4-chips">${Object.entries(TELLERS).filter(([, t]) => !t.hidden).map(([id, t]) => `<button class="mb4-opt${m === id ? ' on' : ''}" data-act="method" data-v="${esc(id)}">${esc(t.icon)} ${esc(t.name)}</button>`).join('')}</div>
             ${m === 'tarot' ? `<div class="mb4-chips" style="margin-top:6px">${[1, 3, 5].map((x) => `<button class="mb4-opt${n === x ? ' on' : ''}" data-act="n" data-v="${x}">${x}장</button>`).join('')}</div>` : ''}
             <div class="mb4-chips" style="margin-top:6px">${cast.map((x) => `<button class="mb4-opt${x === who ? ' on' : ''}" data-act="who" data-v="${esc(x)}">${k.face(x)} ${esc(x)}</button>`).join('')}</div>
             <input class="mb4-input" data-f="q" maxlength="80" placeholder="궁금한 것 (비우면 종합운)">

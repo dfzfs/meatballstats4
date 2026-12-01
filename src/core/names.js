@@ -21,6 +21,17 @@ export function resolve(known, name, alias = {}) {
     const t = tokens(n);
     return (t.length && known.find((k) => { const kt = tokens(k); return kt.length && !isCJK(k) && (t.every((x) => kt.includes(x)) || kt.every((x) => t.includes(x))); })) || null;
 }
+// «with: +A, +B / -C»: who came (+) and who went (-). A comma, semicolon or slash, or a space before a sign, separates
+// them; a name written without a sign came. -> [['+' | '-', name], ...]
+export const WITH_SPLIT = /\s*[,，、;/]\s*|\s+(?=[+-])/;
+export function withMoves(t) {
+    const out = [];
+    for (const raw of String(t ?? '').split(WITH_SPLIT)) {
+        const m = raw.trim().match(/^([+-])?\s*([\s\S]*)$/), n = m[2].trim();
+        if (n && n.length <= 40) out.push([m[1] ?? '+', n]);
+    }
+    return out;
+}
 // Pairs that differ by one letter (same length): "merge?" suggestions.
 export function lookalikes(names) {
     const out = [];

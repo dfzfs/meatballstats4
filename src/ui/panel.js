@@ -325,7 +325,11 @@ function reveal(id) {
     try { const sc = sec?.closest('.mb4-pscroll'); if (sc && sec) { const a = sec.offsetTop - sc.offsetTop; if (a < sc.scrollTop || a + sec.offsetHeight > sc.scrollTop + sc.clientHeight) sc.scrollTop = Math.max(0, a - 4); } } catch (e) { /* no layout here */ }   // (never scrollIntoView: that may move the page itself)
     sec?.classList.add('mb4-flash'); setTimeout(() => sec?.classList.remove('mb4-flash'), 700);
 }
+const inWin = (e) => (e.composedPath?.() ?? []).some((n) => n?.id === 'mb4-win') || !!e.target?.closest?.('#mb4-win');
 function onClick(e) {
+    // the window docked inside the panel or the corners has its own handlers: a tap in it is never a panel tap
+    // (the path is fixed when the tap began, so it holds even when the window redrew the button away under the finger)
+    if (inWin(e)) return;
     const who = e.target.closest('[data-who]');
     if (who) {
         e.stopPropagation();
@@ -372,7 +376,7 @@ function doQuick(btn) {
     draw(E);
     document.dispatchEvent(new CustomEvent('mb4:update'));
 }
-function onKey(e) { if (e.key !== 'Enter') return; const box = e.target.closest?.('[data-qin]'); if (!box) return; e.preventDefault(); e.stopPropagation(); const b = box.closest('.mb4-sec')?.querySelector(`[data-q="${box.dataset.qin}"]`); if (b) doQuick(b); }
+function onKey(e) { if (e.key !== 'Enter' || inWin(e)) return; const box = e.target.closest?.('[data-qin]'); if (!box) return; e.preventDefault(); e.stopPropagation(); const b = box.closest('.mb4-sec')?.querySelector(`[data-q="${box.dataset.qin}"]`); if (b) doQuick(b); }
 // ── the elements ──
 function panelBox() {
     let el = document.getElementById('mb4-panel');
@@ -460,7 +464,7 @@ export function seen(id) {
 // names that do not fit under a 54px icon, said shorter (only on the folded strip)
 const RAIL_NAME = { echo: '되풀이', guard: '지킴이', touch: '손길', schedule: '일정', contacts: '연락', fortune: '점집', director: '지시' };
 const chgMark = (c) => (c ? `<i class="mb4-chg${c.n ? '' : ' dot'}${c.n.startsWith('−') ? ' down' : ''}" aria-hidden="true">${esc(c.n)}</i>` : '');
-const chgSay = (c) => (c ? ` (방금 바뀜${c.t ? `: ${c.t}` : ''})` : '');
+const chgSay = (c) => (c ? ` (방금 바뀜${c.t ? `: ${esc(c.t)}` : ''})` : '');
 // folded: the five sections first (their dots say what needs a look), then every switched-on app, grouped
 // 상태 · 지시 · 재미 with a thin line between the groups. An app that is off is not here. Too many: the rail scrolls.
 function railHtml(ids, P) {
@@ -763,11 +767,13 @@ function onWin(e) { if (e.detail?.open && narrow() && !drawerOpen) { drawerOpen 
 function onAway(e) {
     if (!drawerOpen || !narrow()) return;
     const t = e.target;
+    if (t && !t.isConnected) return;   // a button that redrew itself on this tap («+N 더 보기»): it was inside
     if (t?.closest?.('#mb4-panel, #mb4-handle, #mb4-pmenu, #mb4-win, .mb4-pop, #extensionsMenu, #mb4-launch')) return;
     drawerOpen = false; if (dock) document.dispatchEvent(new CustomEvent('mb4:win-close')); if (E) draw(E);
 }
 function clear() {
-    if (dock) { const el = dock.el; dock = null; loose(el); if (el.isConnected && el.parentElement !== document.body) document.body.append(el); }
+    // a window docked in the panel goes with it (left floating it would keep the docked kind and never close by a tap beside it)
+    if (dock) { const el = dock.el; dock = null; loose(el); if (el.isConnected && el.parentElement !== document.body) document.body.append(el); document.dispatchEvent(new CustomEvent('mb4:win-close')); }
     for (const id of ['mb4-panel', 'mb4-handle', 'mb4-corners']) document.getElementById(id)?.remove();
     closeMenu(); unseat(); LN.close();
     document.body.classList.remove('mb4-panel-on', 'mb4-hud-on', 'mb4-edge-left'); document.body.style.removeProperty('--mb4-edge');

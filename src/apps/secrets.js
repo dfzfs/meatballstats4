@@ -163,6 +163,9 @@ export default {
         // a quote from the person's own message is their move, not a leak — except "opens": the moment a secret may
         // open is often something the person does (asks, finds, arrives), so its proof may be their words
         if (env.reply && q && p?.kind !== 'opens' && !quoteOk(q, env.reply)) return false;
+        // a line that starts with a secret's id but names no kind we know («s1a2b hinted») is a broken line, never an old free-text
+        // one (that would be counted as «revealed» and open the secret)
+        if (!p && /^\[?\s*s[a-z0-9]{1,8}\b/i.test(String(v).trim()) && list.some((e) => String(v).trim().replace(/^\[\s*/, '').toLowerCase().startsWith(e.id))) return false;
         if (!p) return !env.text || !!guess(v, list);                  // an older free-text line: only when it points somewhere
         if (HAND.includes(p.kind)) return !env.text;                    // open / lock: only by hand, never from the reader
         if (!list.some((e) => e.id === p.id)) return false;

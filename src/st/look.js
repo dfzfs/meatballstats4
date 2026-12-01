@@ -75,8 +75,10 @@ export function paint() {
     const k = Math.round((stack ? 1.08 : 1) * pick * 1000) / 1000;
     const text = `${stack ? `${faceCss()}\n` : ''}:root{--mb4-ink:${d.ink};--mb4-surface:${d.surface};--mb4-accent:${d.accent};${stack ? `--mb4-font:${stack};` : ''}${k !== 1 ? `--mb4-fs:${k};` : ''}}`;
     const r = document.documentElement;
-    r.classList.remove('mb4-night', 'mb4-cozy');
-    for (const k of ['--mb4-a', '--mb4-font']) r.style.removeProperty(k);   // left on <html> by 4.20 and earlier
+    // only what is really there is taken off: classList.remove() and removeProperty() on nothing still count as a change
+    // for the theme watcher below, which would then paint again forever
+    for (const c of ['mb4-night', 'mb4-cozy']) if (r.classList.contains(c)) r.classList.remove(c);
+    for (const k of ['--mb4-a', '--mb4-font']) if (r.style.getPropertyValue(k)) r.style.removeProperty(k);   // left on <html> by 4.20 and earlier
     document.getElementById('mb4-fonts')?.remove();
     if (text !== last || !document.getElementById('mb4-tokens')) {
         let el = document.getElementById('mb4-tokens');
@@ -94,7 +96,7 @@ function theme(r = document.documentElement) {
     for (const [k] of THEMES) r.classList.toggle(`mb4-th-${k}`, k === t && k !== 'clean');
     if (t !== 'clean' && !document.getElementById('mb4-theme-css')) {
         const l = Object.assign(document.createElement('link'), { id: 'mb4-theme-css', rel: 'stylesheet' });
-        try { l.href = new URL('../../theme.css?v=4.26.1', import.meta.url).href; } catch (e) { return; }
+        try { l.href = new URL('../../theme.css?v=4.26.3', import.meta.url).href; } catch (e) { return; }
         document.head.append(l);
     }
 }
@@ -112,9 +114,11 @@ let mo = null, moT = 0;
 export function watchTheme(on = true, after = () => {}) {
     mo?.disconnect(); mo = null; clearTimeout(moT);
     if (!on || typeof MutationObserver === 'undefined') return;
-    mo = new MutationObserver(() => { clearTimeout(moT); moT = setTimeout(() => { const before = last; paint(); if (last !== before) after(); }, 200); });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'] });
-    if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'] });
+    // a record whose attribute ends as it began changed nothing (writing the same class or style again still makes one)
+    const real = (m) => m.type !== 'attributes' || m.oldValue !== m.target.getAttribute(m.attributeName);
+    mo = new MutationObserver((list) => { if (!list.some(real)) return; clearTimeout(moT); moT = setTimeout(() => { const before = last; paint(); if (last !== before) after(); }, 200); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style', 'class'], attributeOldValue: true });
+    if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ['class', 'style'], attributeOldValue: true });
     // 4.24 a theme extension may switch its palette by writing a <style> of its own (not an attribute): watch <head> too.
     // Our own <style id="mb4-tokens"> is written only when the colours really changed, so this cannot loop.
     if (document.head) mo.observe(document.head, { childList: true, subtree: true, characterData: true });

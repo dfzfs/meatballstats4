@@ -41,7 +41,7 @@ export default {
     watch: ['with', 'wear', 'body', 'mark', 'carry', 'pos', 'touch', 'move', 'feel', 'tie', 'refuse', 'yield', 'press', 'aside', 'lead'],
     start: () => ({ list: {}, calls: {}, knows: {}, lies: {}, owes: {}, roles: {}, seeds: {} }),
     // the reader sometimes names the person's own character «User» / «you»: never a separate person in the list
-    check: ({ k, v }, env = {}) => { const [n, rest] = split(v); if ((k === 'npc' || k === 'gone') && (/^(?:\{\{user\}\}|user|you|the user|player|protagonist)$/i.test(n.trim()) || (env.user && n.trim().toLowerCase() === String(env.user).toLowerCase()))) return false; if (k === 'call') return n.includes('>') && !!rest && rest.length <= 40; return n.length > 0 && n.length <= 40; },
+    check: ({ k, v }, env = {}) => { const [n, rest] = split(v); if ((k === 'npc' || k === 'gone') && (/^(?:\{\{user\}\}|user|you|the user|player|protagonist)$/i.test(n.trim()) || (env.user && n.trim().toLowerCase() === String(env.user).toLowerCase()))) return false; if (k === 'call') return n.includes('>') && !!rest && rest.length <= 40; if (k === 'lie' || k === 'owe') return /^[^>]+>[^>]+$/.test(n) && !!rest && n.length <= 80; if (['know', 'seed', 'role'].includes(k) && !rest) return false; return n.length > 0 && n.length <= 40; },   // (lie / owe need «A>B=…»; know / seed / role need «=…»)
     reduce(S, { k, v, i, q, watched }, env) {
         const alias = env?.store?.alias ?? {}, canon = (n) => resolve(Object.keys(S.list), n, alias) ?? n.trim();
         if (watched) {

@@ -10,6 +10,8 @@ const STOP = new Set('the and for with from that this will was were has have had
 const what = (s) => { const t = String(s); return t.includes('=') ? t.slice(t.indexOf('=') + 1) : t; };   // "A>B=what": compare the what, not the names
 const words = (s) => (what(s).toLowerCase().match(/[a-z]{3,}|[가-힣]{2,}|\d+/g) ?? []).filter((w) => !STOP.has(w)).map((w) => w.replace(/(ed|ing|s)$/, ''));
 const overlap = (a, b) => { const B = new Set(words(b)); return words(a).filter((w) => B.has(w)).length; };
+// the same words (spaces and punctuation aside): a Korean promise often has fewer than three words to compare
+const same = (a, b) => { const n = (x) => what(x).toLowerCase().replace(/[\s.,!?~·]+/g, ''); return !!n(a) && n(a) === n(b); };
 const who = (s) => { const t = String(s); return t.includes('=') ? t.slice(0, t.indexOf('=')).replace('>', ' → ') : ''; };
 // "when" in the promise -> days from now (null = no deadline said)
 export function dueIn(text) {
@@ -50,7 +52,7 @@ export default {
         if (k === 'promise') {
             const text = clip(v, 140), d = dueIn(text);
             const pairOf = (s) => (String(s).includes('=') ? String(s).slice(0, String(s).indexOf('=')).replace(/\s+/g, '').toLowerCase() : '');
-            if (!S.open.some((p) => pairOf(p.what) === pairOf(text) && overlap(p.what, text) >= 3)) S.open.push({ what: text, q: clip(q, 120), i, day: S.clock.day, due: d == null ? null : S.clock.day + d });
+            if (!S.open.some((p) => pairOf(p.what) === pairOf(text) && (same(p.what, text) || overlap(p.what, text) >= Math.min(3, Math.max(1, words(text).length))))) S.open.push({ what: text, q: clip(q, 120), i, day: S.clock.day, due: d == null ? null : S.clock.day + d });
             if (S.open.length > 12) S.open.shift();
         } else if (k === 'done') {
             const m = String(v).match(/^(.*?)\s*[—–|-]\s*(kept|broken|cancel(?:l?ed)?)\s*$/i), body = m ? m[1] : v, stat = m ? (/cancel/i.test(m[2]) ? 'cancelled' : m[2].toLowerCase()) : statusOf(v);

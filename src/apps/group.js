@@ -49,7 +49,7 @@ export default {
                 <div class="mb4-chips" style="margin-top:10px">${[...all, ...st.own.filter((n) => !all.includes(n))].map((n) => `<button class="mb4-opt${st.in.includes(n) ? ' on' : ''}" data-act="who" data-v="${esc(n)}">${face(n)} ${esc(n)}</button>`).join('')}</div>
                 <input class="mb4-input" data-f="own" maxlength="120" placeholder="＋ 이름 적고 Enter (쉼표로 여럿)">
                 <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="panel" data-v="">닫기</button></div>`)
-            : st._panel === 'mood' ? card('🎭 분위기', `<div class="mb4-chips">${MOODS.map(([id, n]) => `<button class="mb4-opt${mood === id ? ' on' : ''}" data-act="mood" data-v="${id}">${n}</button>`).join('')}</div>
+            : st._panel === 'mood' ? card('🎭 분위기', `<div class="mb4-chips">${MOODS.map(([id, n]) => `<button class="mb4-opt${mood === id ? ' on' : ''}" data-act="mood" data-v="${esc(id)}">${esc(n)}</button>`).join('')}</div>
                 ${api.kit.optCard(api.cfg, 'moods', D_MOODS, { title: '분위기 고치기 · 더하기', fields: ['name', 'ai'], aiLabel: '어떤 분위기로 떠드는지 (예: They are planning a surprise party.)' })}
                 <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="panel" data-v="">닫기</button></div>`)
             : '';

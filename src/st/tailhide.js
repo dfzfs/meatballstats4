@@ -8,7 +8,9 @@ const bare = (s) => String(s ?? '').replace(/[\s​ ]+/g, '');
 // 4.26 an emoji drawn as a picture (a theme or another extension turns 📅 into <img alt="📅">) counts as its letters
 const EMOJI_IMG = (n) => n?.nodeType === 1 && n.nodeName === 'IMG' && (n.getAttribute('alt') ?? '').length > 0 && (n.getAttribute('alt') ?? '').length <= 8;
 const words = (n) => (n.nodeType === 3 ? n.nodeValue : EMOJI_IMG(n) ? n.getAttribute('alt') : n.nodeType === 1 ? [...n.childNodes].map(words).join('') : '');
-const KEEP = 'img:not([alt]), img[alt=""], iframe, video, canvas, svg, input, button, textarea, select';
+const KEEP = 'img, iframe, video, canvas, svg, input, button, textarea, select';
+// 4.26.3 a real picture (or anything else that is not words) inside `n`: an emoji picture does not count
+const keeps = (n) => n?.nodeType === 1 && [...n.querySelectorAll(KEEP)].some((x) => !EMOJI_IMG(x));
 // What to take off the end of `node` so that exactly `want` (letters only, no spaces) goes: a list of nodes to
 // remove, or null when the end of the drawn text is not the block. A theme may split a line into several pieces
 // (a quote drawn as <q><span>…</span>…</q>), so only the letters are compared, never the pieces.
@@ -18,7 +20,7 @@ function plan(node, want, out) {
         const k = kids[j], t = bare(words(k));
         if (k.nodeType === 1 && !EMOJI_IMG(k) && k.matches?.(KEEP)) return null;          // something that is not words: leave it all alone
         if (!t) { out.push(k); continue; }                              // a <br> or spaces between the pieces
-        if (want.endsWith(t)) { if (k.nodeType === 1 && k.querySelector?.(KEEP)) return null; out.push(k); want = want.slice(0, -t.length); continue; }
+        if (want.endsWith(t)) { if (keeps(k)) return null; out.push(k); want = want.slice(0, -t.length); continue; }
         if (t.endsWith(want) && k.nodeType === 1) return plan(k, want, out) === null ? null : '';
         if (t.endsWith(want) && k.nodeType === 3) { out.push({ text: k, cut: want }); return ''; }
         return null;
@@ -42,7 +44,7 @@ export function stripDrawn(el, mes) {
             x.text.nodeValue = v.slice(0, i).replace(/[\s ]+$/, '');
         } else x.remove();
     }
-    for (const x of [...el.querySelectorAll('p, meatball4, span, div, q, em, strong, b, i')].reverse()) if (!bare(words(x)) && !x.querySelector(KEEP)) x.remove();
+    for (const x of [...el.querySelectorAll('p, meatball4, span, div, q, em, strong, b, i')].reverse()) if (!bare(words(x)) && !keeps(x)) x.remove();
     while (el.lastChild && ((el.lastChild.nodeType === 3 && !el.lastChild.nodeValue.trim()) || el.lastChild.nodeName === 'BR')) el.lastChild.remove();
     return true;
 }

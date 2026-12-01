@@ -3,6 +3,7 @@
 // 💞 Bonds already records (move · touch · feel · refuse · yield · tie) and from who is present (🧭 Scene's «with»).
 // Scores are per direction (what A feels toward B), so two people can differ.
 import { clip } from '../core/text.js';
+import { withMoves } from '../core/names.js';
 import { plain, spendPlain, stamped, spendStamped } from '../core/once.js';
 import { esc, card, bar, hint, acts, empty, pill, face } from '../ui/kit.js';
 
@@ -41,7 +42,7 @@ export default {
             const t = String(v).trim();
             if (/^=?\s*\(?\s*(?:none|nobody|no one|alone|empty|-)?\s*\)?\s*$/i.test(t)) S.here = [];
             else if (t.startsWith('=')) S.here = names(t.slice(1));
-            else for (const p of t.split(/\s*[;/]\s*|\s+(?=[+-])/)) { const n = p.slice(1).trim(); if (p.startsWith('+') && n && !S.here.includes(n)) S.here.push(n); if (p.startsWith('-')) S.here = S.here.filter((x) => x !== n); }
+            else for (const [sign, n] of withMoves(t)) { if (sign === '-') S.here = S.here.filter((x) => x !== n); else if (!S.here.includes(n)) S.here.push(n); }
             return;
         }
         const s = split(v); if (!s) return;

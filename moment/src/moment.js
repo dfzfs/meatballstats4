@@ -44,7 +44,7 @@ function hookRule(on) {
 }
 const marking = () => cfg().freq === 'mark';
 
-const S = { react: '', note: '', redo: -1, active: null, cool: 0, lastPut: '', once: false, open: -1, listening: false, busy: false, redraw: -1 };
+const S = { live: false, parked: null, gen: false, react: '', note: '', redo: -1, active: null, cool: 0, lastPut: '', once: false, open: -1, listening: false, busy: false, redraw: -1 };
 
 // The small calls of a moment (a turn, three options). With a connection profile chosen in the settings they go to
 // that model, with the card and the last few replies handed over by hand (that road does not carry the chat).
@@ -93,6 +93,7 @@ const FAIL = { cut: '모델이 생각하느라 답을 다 못 썼어요 — 다�
 
 // The rule is in the prompt only while it can matter: a kind is on, no moment is running, no cool-down.
 function arm() {
+    if (!S.live) return;   // stopped: nothing may come back (a picture list still loading calls this late)
     const want = !S.active && S.cool <= 0 && ctx().getCurrentChatId?.() != null ? (cfg().must ? `${buildRule({ types: types(), freq: 'often', lang: cfg().lang, moods: sprites.moods() })}\n\n${MUST}` : buildRule({ types: types(), freq: cfg().freq, lang: cfg().lang, moods: sprites.moods() })) : '';
     if (want !== S.lastPut) { put(RULE, want); S.lastPut = want; }
 }
@@ -100,10 +101,13 @@ function arm() {
 const coolAfter = () => (cfg().must ? 1 : Math.max(1, Number(cfg().cool) || 0));
 function once(text) { put(ONCE, text); S.once = !!text; }
 // What the reply about to be written follows: the transcript (or choice) the person just gave, or a moment they left to the story.
-function beforeGen(type) {
-    if (type === 'quiet') return;
+function beforeGen(type, opts, dry) {
+    // a token count or another extension's quiet call (dry run, quiet prompt) writes no reply: nothing here changes
+    if (dry || type === 'quiet' || opts?.quiet_prompt) return;
+    S.gen = true; S.genAt = Date.now(); sheet.react(null);
     // A card left open while the person wrote on in the main box: that moment is over, and the rule must be back in this prompt.
-    if (S.active && !S.busy && type !== 'continue') { S.active = null; sheet.close(); arm(); }
+    if (S.active && !S.busy && type !== 'continue' && type !== 'impersonate') { S.active = null; sheet.close(); arm(); }
+    if (type !== 'continue' && type !== 'impersonate') S.parked = null;   // (a talk put away is over once the story moves on)
     if (!S.active) sheet.pill(null);                                  // a new reply is coming: the old line under the last one goes
     if (type === 'continue') { once(S.note); return; }                 // the reply being continued gets its moment handed over
     if (S.react && type === 'normal') { once(S.react); S.react = ''; return; }   // a sticker was tapped: the next reply opens with it
@@ -172,7 +176,7 @@ function onTalk(e) {
     const who = String(e.detail?.who ?? '').trim();
     if (!who) return;
     e.preventDefault();                                   // answered here: Meatball 4 does not open its phone
-    if (S.active || S.busy) return;                       // a moment is already open: nothing else
+    if (S.active || S.busy) { if (S.active) draw(); return; }   // a moment is already open: it is shown, nothing else
     const type = ['talk', 'text', 'call'].includes(e.detail?.type) ? e.detail.type : 'talk';
     startByHand(type, who);
 }
@@ -185,7 +189,7 @@ function onGive(e) {
     e.preventDefault();
     S.active.giving = item; draw();
 }
-function onOpen() { const w = !S.active && waiting(); if (w) start(w.i); }
+function onOpen() { if (unpark()) return; const w = !S.active && waiting(); if (w) start(w.i); }
 function onHudReady() { toldWait = '\u0000'; tellWaiting(!S.active && waiting()); }
 function bridge(on) {
     for (const [ev, f] of [['mb4:talk', onTalk], ['mb4:give', onGive], ['mbm:open', onOpen], ['mb4:hud-ready', onHudReady], ['mb4:conpack', onPack]]) { document.removeEventListener(ev, f); if (on) document.addEventListener(ev, f); }
@@ -253,7 +257,16 @@ function openBook() { cfg().bookHinted = true; ctx().saveSettingsDebounced(); tr
 function skipBook() { cfg().bookHinted = true; ctx().saveSettingsDebounced(); draw(); }
 const draw = () => sheet.draw(view(), handlers);
 
+// a talk put away with «잠깐 접기» comes back as it was (the lines said, the gift, the mood), never rebuilt from the block
+function unpark(id = null) {
+    const a = S.parked;
+    if (!a || S.active || (id != null && a.mesId !== id)) return false;
+    S.parked = null; S.active = a;
+    arm(); sheet.pill(null); sheet.react(null); tellWaiting(null); draw();
+    return true;
+}
 function start(id) {
+    if (!S.live || unpark(id)) return;
     const m = ctx().chat[id], mo = m?.extra?.mbm;
     if (!mo || mo.done || S.active) return;
     const pick = mo.type === 'choice' || mo.type === 'roll', who = mo.who || (pick ? '' : '누군가');
@@ -265,7 +278,8 @@ function start(id) {
 }
 // Opened by hand: the person speaks (or texts) first.
 export function startByHand(type, who) {
-    if (S.active || !who) return;
+    if (!S.live || S.active || !who) return;
+    S.parked = null;
     S.active = { type, who, cast: [who], mesId: lastIndex(), turn: 0, skip: 0, gift: '', giving: '', ended: false, warm: 2, warm0: 2, question: '', mood: '', myMood: '', log: [], options: [], byHand: true };
     arm(); sheet.pill(null); sheet.react(null); hud.snap(); draw();
 }
@@ -285,8 +299,8 @@ async function say(text, kind = 'say', opt = {}) {
     S.busy = true; draw();
     const got = await askWhole(buildTurnPrompt(a, { max: Number(cfg().max) || 0, lang: cfg().lang, moods: sprites.moods(a.cast?.length > 1 ? '' : a.who), warm: !!cfg().warm, rule: rulesFor(a), opts: cfg().opts !== false }));
     const raw = got.raw;
+    if (S.active !== a) return;                                   // closed or the chat changed while waiting (a newer talk keeps its own «busy»)
     S.busy = false;
-    if (S.active !== a) return;                                   // closed or the chat changed while waiting
     // (an answer without a block at all: its words are the line, whole — nothing is cut to a length)
     const mo = got.mo ?? (raw.trim() && !hasMoment(raw) ? { said: [{ who: a.who, text: raw.trim().split('\n').map((x) => x.trim()).filter(Boolean).join(' '), mood: '' }], options: [], end: false, gift: '', mood: '', you: '' } : null);
     if (!mo || !mo.said?.length) { if (!askOnly) a.log.pop(); a.turn--; a.giving = give; a.options = a.lastOptions ?? []; toast(FAIL[got.why] ?? FAIL.none, 'warning'); draw(); return; }
@@ -338,7 +352,9 @@ async function resume(a, note, fallback) {
         x.done = true; x.note = note; x.cut = m.mes.length;
         if (Array.isArray(a.log) && a.log.length) x.log = a.log.map((l) => ({ ...(l.me ? { me: true } : { who: l.who || a.who }), text: l.text, ...(l.kind ? { kind: l.kind } : {}), ...(l.give ? { give: l.give } : {}) }));
         S.note = note;
+        const id = c.getCurrentChatId?.();
         await c.saveChat();
+        if (ctx().getCurrentChatId?.() !== id) return;   // the chat was switched while saving: never continue another chat's reply
         try { Promise.resolve(c.generate('continue')).catch((e) => console.warn('[meatball-moment] continue', e)); } catch (e) { console.warn('[meatball-moment] continue', e); }
         return;
     }
@@ -384,7 +400,9 @@ async function redo() {
     try { c.updateMessageBlock(i, m); } catch (e) { /* redrawn by the continue */ }
     sheet.pill(null);
     S.note = x.note; S.cool = coolAfter(); arm();
+    const id = c.getCurrentChatId?.();
     await c.saveChat();
+    if (ctx().getCurrentChatId?.() !== id) return;
     try { Promise.resolve(c.generate('continue')).catch(() => {}); } catch (e) { /* shown by the application */ }
 }
 // 💬 from a ❗ mark: the name in the card is a chip that can be changed before the first line
@@ -401,12 +419,12 @@ async function suggest() {
     if (!a || S.busy) return;
     S.busy = true; draw();
     const { mo, why } = await askWhole(buildOptionsPrompt(a, { lang: cfg().lang, rule: rulesFor(a) }));
-    S.busy = false;
     if (S.active !== a) return;
+    S.busy = false;
     if (mo?.options?.length) { a.options = mo.options; a.lastOptions = mo.options; } else toast(why === 'cut' ? FAIL.cut : '선택지를 받지 못했어요.', 'warning');
     draw();
 }
-function hide() { if (S.busy) return; S.active = null; sheet.close(); arm(); pill(); }
+function hide() { if (S.busy) return; S.parked = S.active; S.active = null; sheet.close(); arm(); pill(); }   // (kept: 🪄 순간 열기 or the waiting line brings it back)
 // ✏️ any line of the running talk can be changed or taken out (mine or theirs); nothing is sent until the next turn
 function editLine(i, text) { const a = S.active, m = a?.log[i], t = String(text ?? '').trim(); if (!m || S.busy) return; if (!t) { delLine(i); return; } m.text = t; if (m.me) { if (isMixed(t)) m.kind = 'mix'; else if (m.kind === 'mix') delete m.kind; } draw(); }
 function delLine(i) { const a = S.active; if (!a?.log[i] || S.busy) return; a.log.splice(i, 1); draw(); }
@@ -466,7 +484,7 @@ function cutIn() {
 }
 async function cutAt(i, k) {
     const c = ctx(), { m, raw, disp } = cutTargets(i), q = raw[k];
-    if (!q || S.active || i !== lastIndex()) return;
+    if (!S.live || writing() || !q || S.active || i !== lastIndex()) return;   // (stopped, or a reply still being written: nothing is cut)
     const gone = m.mes.length - q.end;
     let who = String(c.name2 ?? '').trim();
     try {
@@ -484,8 +502,9 @@ async function cutAt(i, k) {
     const line = cfg().lang === 'ko' && disp?.[k]?.text ? disp[k].text : q.text;      // the card shows the line as the screen shows it
     (m.extra ??= {}).mbm = { type: 'talk', who, lines: [line], said: [{ who, text: line, mood: '' }], options: [], end: false, gift: '', mood: '', you: '', done: false, cutIn: true };
     try { c.updateMessageBlock(i, m); } catch (e) { /* shown as it is */ }
+    const id = c.getCurrentChatId?.();
     await c.saveChat();
-    start(i);
+    if (ctx().getCurrentChatId?.() === id) start(i);
 }
 
 // ── ❗ marks on screen: buttons in the newest reply, gone from older ones. The saved text is not touched. ──
@@ -497,7 +516,7 @@ function marks(all = true) {
     // while text changes under us (streaming, a translator) only the newest reply is looked at; on a redraw, all of them
     for (const box of document.querySelectorAll(all ? '#chat .mes .mes_text' : '#chat .mes.last_mes .mes_text')) {
         if (!box.textContent.includes(HOOK)) continue;
-        const id = Number(box.closest('.mes')?.getAttribute('mesid')), live = on && id === last && isStory(chat[id]) && !S.active;
+        const id = Number(box.closest('.mes')?.getAttribute('mesid')), live = on && id === last && isStory(chat[id]) && !S.active && !writing();   // (not on a reply still being written)
         const walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [];
         while (walk.nextNode()) if (walk.currentNode.nodeValue.includes(HOOK)) nodes.push(walk.currentNode);
         let k = box.querySelectorAll('.mbm-hook').length;
@@ -538,7 +557,7 @@ function onHookClick(e) {
 // cut the newest reply at its k-th mark (the screen's translation too); -> false when cancelled or not found
 async function cutAtMark(i, k) {
     const c = ctx(), m = c.chat[i];
-    if (!isStory(m) || i !== lastIndex()) return false;
+    if (!S.live || writing() || !isStory(m) || i !== lastIndex()) return false;
     const r = cutAtHook(m.mes, k);
     if (!r) { toast('그 자리를 찾지 못했어요.', 'warning'); return false; }
     if (!(await confirmGone(r.gone))) return false;
@@ -578,22 +597,31 @@ function stickers() {
     sheet.react({ list: reactList(), onPick: tapReact, onMore: async () => { const w = await ask('반응', '한 낱말로 적어 주세요', ''); if (w) tapReact(w); } });
 }
 function tapReact(words) {
-    if (S.active || S.busy || !words) return;
+    if (S.active || S.busy || writing() || !words) return;   // (never a second generation on top of a running one)
     S.react = REACT(words);
     sheet.react(null);
     try { Promise.resolve(ctx().generate('normal')).catch((e) => console.warn('[meatball-moment] generate', e)); } catch (e) { console.warn('[meatball-moment] generate', e); }
 }
 
-function onChat() { sprites.load().then(arm); hud.refresh(); S.note = ''; S.redo = -1; S.active = null; S.busy = false; S.cool = 0; S.open = -1; if (S.once) once(''); S.react = ''; sheet.close(); arm(); pill(); setTimeout(marks, 300); }
-function onSwipe() { if (S.active && !S.busy) { S.active = null; sheet.close(); } arm(); pill(); setTimeout(marks, 50); }
+function onChat() { S.parked = null; S.gen = false; sprites.load().then(arm); hud.refresh(); S.note = ''; S.redo = -1; S.active = null; S.busy = false; S.cool = 0; S.open = -1; if (S.once) once(''); S.react = ''; sheet.close(); arm(); pill(); setTimeout(marks, 300); }
+function onSwipe() { S.parked = null; if (S.active && !S.busy) { S.active = null; sheet.close(); } arm(); pill(); setTimeout(marks, 50); }
 
+const genDone = () => { S.gen = false; setTimeout(marks, 50); };
+// a reply is being written right now. The application does not always say a generation ended (one that failed before it
+// began ends without a word), so the flag is believed only while its stop button shows (as 미트볼's own queue does)
+function writing() {
+    if (!S.gen) return false;
+    if (Date.now() - (S.genAt ?? 0) < 5000) return true;
+    try { const el = document.getElementById('mes_stop'); if (el && getComputedStyle(el).display !== 'none') return true; } catch (e) { return true; }
+    S.gen = false; return false;
+}
 const L = [];
 function listen(on) {
     const { eventSource, event_types: E } = ctx();
     if (on === S.listening) return;
     S.listening = on;
     if (!on) { for (const [e, f] of L.splice(0)) eventSource.removeListener(e, f); return; }
-    for (const [e, f] of [[E.MESSAGE_RECEIVED, onReceived], [E.CHARACTER_MESSAGE_RENDERED, onRendered], [E.CHAT_CHANGED, onChat], [E.MESSAGE_SWIPED, onSwipe], [E.MESSAGE_DELETED, onSwipe], [E.MESSAGE_UPDATED, () => setTimeout(marks, 50)], [E.GENERATION_AFTER_COMMANDS, beforeGen]]) { eventSource.on(e, f); L.push([e, f]); }
+    for (const [e, f] of [[E.MESSAGE_RECEIVED, onReceived], [E.CHARACTER_MESSAGE_RENDERED, onRendered], [E.CHAT_CHANGED, onChat], [E.MESSAGE_SWIPED, onSwipe], [E.MESSAGE_DELETED, onSwipe], [E.MESSAGE_UPDATED, () => setTimeout(marks, 50)], [E.GENERATION_AFTER_COMMANDS, beforeGen], [E.GENERATION_ENDED, genDone], [E.GENERATION_STOPPED, genDone]]) { if (!e) continue; eventSource.on(e, f); L.push([e, f]); }
 }
 
 // 💬 «지난 대화»: every talk held in this chat, read again (kept with the reply it was written into; nothing is sent)
@@ -616,6 +644,8 @@ function menu(on) {
     if (!box) return;
     box.insertAdjacentHTML('beforeend', '<div id="mbm-launch" class="list-group-item flex-container flexGap5 interactable" tabindex="0"><span>🎮</span><span>순간 열기</span></div>');
     document.getElementById('mbm-launch').addEventListener('click', () => {
+        if (S.active) { draw(); return; }        // a talk is already open: show it (asking «누구와?» would orphan it)
+        if (unpark()) return;
         const w = waiting();
         if (w) { start(w.i); return; }
         sheet.ask({ names: hud.names(), fallback: ctx().name2 || '', onPick: startByHand });
@@ -628,6 +658,6 @@ function menu(on) {
 }
 
 export { pastTalks };
-export function boot() { bridge(true); sprites.load().then(arm); hideRule(true); hookRule(marking()); document.addEventListener('click', onHookClick, true); watchMarks(marking()); sheet.mount(); listen(true); menu(true); hud.mount(cfg().hud, cfg().note); arm(); pill(); }
-export function settingsChanged() { hud.mount(cfg().hud, cfg().note); hookRule(marking()); watchMarks(marking()); arm(); pill(); }
-export function shutdown() { bridge(false); hideRule(false); hookRule(false); watchMarks(false); document.removeEventListener('click', onHookClick, true); document.querySelector('.mbm-hookpick')?.remove(); sheet.react(null); listen(false); menu(false); S.active = null; S.busy = false; S.cool = 0; if (S.lastPut) { put(RULE, ''); S.lastPut = ''; } if (S.once) once(''); sheet.unmount(); hud.mount(false); }
+export function boot() { S.live = true; bridge(true); sprites.load().then(arm); hideRule(true); hookRule(marking()); document.addEventListener('click', onHookClick, true); watchMarks(marking()); sheet.mount(); listen(true); menu(true); hud.mount(cfg().hud, cfg().note); arm(); pill(); }
+export function settingsChanged() { if (!S.live) return; hud.mount(cfg().hud, cfg().note); hookRule(marking()); watchMarks(marking()); arm(); pill(); }
+export function shutdown() { S.live = false; S.parked = null; S.gen = false; if (document.querySelector('#chat .mbm-pickable')) unmark(lastIndex()); bridge(false); hideRule(false); hookRule(false); watchMarks(false); document.removeEventListener('click', onHookClick, true); document.querySelector('.mbm-hookpick')?.remove(); sheet.react(null); listen(false); menu(false); S.active = null; S.busy = false; S.cool = 0; if (S.lastPut) { put(RULE, ''); S.lastPut = ''; } if (S.once) once(''); sheet.unmount(); hud.mount(false); }

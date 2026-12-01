@@ -1,5 +1,6 @@
 // 🧭 Scene: when, where, who is present, weather. Small and common, so it lives in the core and loads only when on.
 import { clip } from '../core/text.js';
+import { withMoves } from '../core/names.js';
 import { skipInMessage } from '../core/skip.js';
 import { tick, newClock, anchoredDate, dayKo } from '../core/clock.js';
 import { cueOr, slow } from '../core/cadence.js';
@@ -62,10 +63,9 @@ export default {
             // "nobody else": the reader writes it many ways ("(none)", "none", "=nobody", "alone") — seen live
             if (/^=?\s*\(?\s*(?:none|nobody|no one|alone|empty|-)?\s*\)?\s*$/i.test(t)) S.with = [];
             else if (t.startsWith('=')) S.with = names(t.slice(1)).filter((n) => !/^\(?(?:none|nobody|no one)\)?$/i.test(n)).slice(0, 12);
-            else for (const part of t.split(/\s*[;/]\s*|\s+(?=[+-])/)) {
-                const n = part.slice(1).trim();
-                if (part.startsWith('+') && n && !S.with.includes(n)) S.with.push(n);
-                if (part.startsWith('-')) S.with = S.with.filter((x) => x !== n);
+            else for (const [sign, n] of withMoves(t)) {
+                if (sign === '-') S.with = S.with.filter((x) => x !== n);
+                else if (!S.with.includes(n)) S.with.push(n);
             }
         }
     },

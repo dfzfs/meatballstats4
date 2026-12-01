@@ -17,7 +17,18 @@ const WD_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TOD_ICO = { dawn: '🌅', morning: '☀️', noon: '🌞', afternoon: '🌤️', evening: '🌇', night: '🌙', midnight: '🌌' };
 const MAX_SEL = 6, MAX_ITEMS = 400;
 // a block's time: "05:00–07:00", "19:00 – 01:00+", "7시~9시" or a time-of-day word
-export function startOf(time) { const m = String(time ?? '').match(/(\d{1,2})\s*(?::\s*(\d{2}))?\s*(?:시)?/); return m ? Math.min(23, +m[1]) + (m[2] ? +m[2] / 60 : 0) : null; }
+// (4.26.3: «오후 3시», «저녁 7시», «3pm» are afternoon and evening hours, not 3 and 7 in the morning)
+export function startOf(time) {
+    const t = String(time ?? ''), m = t.match(/(\d{1,2})\s*(?::\s*(\d{2}))?\s*(?:시)?/);
+    if (!m) return null;
+    let h = Math.min(23, +m[1]);
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length, m.index + m[0].length + 4);
+    const word = before.match(/(오후|저녁|밤)\s*$/)?.[1];
+    // («밤 1시» is one in the night: 밤 lifts only 6–11, 저녁 only 4–11)
+    if (h < 12 && (word === '오후' || (word === '저녁' && h >= 4) || (word === '밤' && h >= 6) || /^\s*(?:pm|p\.m\.)/i.test(after))) h += 12;
+    else if (h === 12 && (/(?:오전|새벽)\s*$/.test(before) || /^\s*(?:am|a\.m\.)/i.test(after))) h = 0;
+    return h + (m[2] ? +m[2] / 60 : 0);
+}
 export const todOfHour = (h) => (h < 5 ? 'midnight' : h < 7 ? 'dawn' : h < 11 ? 'morning' : h < 13 ? 'noon' : h < 17 ? 'afternoon' : h < 20 ? 'evening' : 'night');
 const TOD_H = { dawn: 5, morning: 8, noon: 12, afternoon: 14, evening: 18, night: 21, midnight: 23.9 };
 const hourOf = (x) => { const h = startOf(x.time); return h != null ? (h < 4 ? h + 24 : h) : x.tod ? TOD_H[x.tod] : -1; };   // after-midnight blocks sort last

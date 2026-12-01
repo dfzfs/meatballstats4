@@ -1,5 +1,6 @@
 // Reads the classifier's answer line by line and keeps only lines that pass every check.
 import { quoteOk } from './text.js';
+import { WITH_SPLIT } from './names.js';
 
 // The reader sometimes names the person's own character by how the story addresses them («당신», «you», «User»).
 // In a name place that is the person's character; in «with» (who else is present) it is left out.
@@ -10,7 +11,7 @@ export function meToUser(k, v, user) {
     const fix = (s) => s.split(/(\s*[>&,+]\s*|-)/).map((t) => (ME.test(t.trim()) ? t.replace(t.trim(), user) : t)).join('');
     if (k === 'with') {
         const m = String(v).match(/^(\s*=?\s*)(.*)$/s);
-        const kept = m[2].split(/\s*[,，、]\s*/).filter((n) => !ME.test(n.replace(/^[+-]\s*/, '').trim()) && n.replace(/^[+-]\s*/, '').trim().toLowerCase() !== String(user).toLowerCase());
+        const kept = m[2].split(WITH_SPLIT).filter((n) => n.trim()).filter((n) => !ME.test(n.replace(/^[+-]\s*/, '').trim()) && n.replace(/^[+-]\s*/, '').trim().toLowerCase() !== String(user).toLowerCase());
         if (!kept.length) return /=/.test(m[1]) ? '=none' : null;   // «+당신» alone says nothing about anyone else
         return `${m[1]}${kept.join(', ')}`;
     }
@@ -60,7 +61,8 @@ export function validate(parsed, { reg, text, reply = null, envOf = () => ({}), 
     let off = 0;
     for (const ln of parsed.lines) {
         const app = reg.ownerOf(ln.k);
-        try { ln.v = meToUser(ln.k, ln.v, envOf(reg.ownerOf(ln.k)?.id)?.user ?? ''); } catch (e) { /* keep as written */ }
+        // (a key nobody owns asks no app: envOf(undefined) would leave an «undefined» app in the saved settings)
+        if (app) { try { ln.v = meToUser(ln.k, ln.v, envOf(app.id)?.user ?? ''); } catch (e) { /* keep as written */ } }
         if (ln.v == null) continue;
         // 📌 고정 명단: a line about someone who is not on the roster is not kept anywhere (not even among the dropped)
         if (allow && app) { let v = ln.v; try { v = allow(ln.k, ln.v); } catch (e) { v = ln.v; } if (v == null) { off++; continue; } ln.v = v; }

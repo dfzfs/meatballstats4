@@ -81,7 +81,7 @@ export default {
         if (p?.result) now.push(`The user chose: "${clip(p.label, 160)}". ${RESULT[p.result]} Do not mention dice or numbers.`);
         if (env.cfg.ask) {
             const kinds = KINDS.filter((k) => env.cfg.kinds?.[k.id] !== false), risks = RISKS.filter((r) => (r.off ? env.cfg.risks?.[r.id] === true : env.cfg.risks?.[r.id] !== false));
-            now.push(`End this reply with ${env.cfg.count ?? 3} short numbered options for what the user's character could do next, each a different leaning (${kinds.map((k) => `${k.id}: ${k.ai}`).join('; ')}) and stakes (${risks.map((r) => `${r.id}: ${r.ai}`).join('; ')}). Write each as "1. [leaning|stakes] option". Nothing after the list.`);
+            now.push(`End this reply with ${env.cfg.count ?? 3} short numbered options for what the user's character could do next, ${kinds.length ? `each a different leaning (${kinds.map((k) => `${k.id}: ${k.ai}`).join('; ')})` : 'each different'}${risks.length ? ` and stakes (${risks.map((r) => `${r.id}: ${r.ai}`).join('; ')})` : ''}. Write each as "1. [leaning|stakes] option". Nothing after the list.`);
         }
         return now.length ? { now } : null;
     },
@@ -126,7 +126,7 @@ export default {
             ask: async (_v, b) => {
                 b.disabled = true; b.textContent = '받는 중…';
                 const kinds = KINDS.filter((x) => cfg.kinds[x.id] !== false), risks = RISKS.filter((x) => (x.off ? cfg.risks[x.id] === true : cfg.risks[x.id] !== false));
-                const raw = await api.ask(`[TASK] Do NOT continue the story. Offer ${cfg.count ?? 4} options for what ${env.user || 'the user'}'s character could do next, right after the latest part of the story.\n\n[What is known]\n${api.facts() || '(nothing recorded)'}\n\n[Latest part of the story]\n${clip(env.recent(1)[0] ?? '', 1800)}\n\nEach option has a different leaning — ${kinds.map((x) => `${x.id}: ${x.ai}`).join('; ')} — and stakes — ${risks.map((x) => `${x.id}: ${x.ai}`).join('; ')}.\nWrite in the language of the story, one line each, exactly: "1. [leaning|stakes] what they do (one short sentence)". Nothing else.`, 500);
+                const raw = await api.ask(`[TASK] Do NOT continue the story. Offer ${cfg.count ?? 3} options for what ${env.user || 'the user'}'s character could do next, right after the latest part of the story.\n\n[What is known]\n${api.facts() || '(nothing recorded)'}\n\n[Latest part of the story]\n${clip(env.recent(1)[0] ?? '', 1800)}\n\nEach option is different${kinds.length ? ` in leaning — ${kinds.map((x) => `${x.id}: ${x.ai}`).join('; ')}` : ''}${risks.length ? ` — and stakes — ${risks.map((x) => `${x.id}: ${x.ai}`).join('; ')}` : ''}.\nWrite in the language of the story, one line each, exactly: "1. [leaning|stakes] what they do (one short sentence)". Nothing else.`, 500);
                 st.asked = { at: env.last ?? 0, list: findChoices(raw) };
                 if (!st.asked.list.length) api.toast('선택지를 받지 못했어요.');
                 api.save(); api.redraw();

@@ -12,6 +12,17 @@ const NEEDS = [
     { id: 'clean', name: '청결', icon: '🫧', rate: 1.5, word: 'unwashed', sym: ['messy hair, wrinkled clothes', 'people nearby notice the smell and the state of the clothes'], tip: '씻기', say: '씻으러 간다.' },
     { id: 'social', name: '사람', icon: '🫂', rate: 1.2, word: 'lonely', sym: ['a little too eager to talk, lingers near people', 'aches for company, talks to themself'], tip: '누군가와 시간 보내기', say: '누군가를 만나러 간다.' },
 ];
+// ✏️ a value set by hand (4.26.3: { v, at }) holds from the reply it was set on: what the story does after it counts from
+// it, and it never becomes an offset that outlives a meal (a bare number saved before is still read as an offset)
+function setAt(S, env, upto) {
+    const a = env?.store?.adj;
+    if (!a) return;
+    for (const n of NEEDS) {
+        const e = a[n.id];
+        if (!e || typeof e !== 'object' || !(e.at < upto) || (S._set ??= {})[n.id] === e.at) continue;
+        S[n.id] = Math.max(0, Math.min(100, Number(e.v) || 0)); S._set[n.id] = e.at;
+    }
+}
 const SPEEDS = [[0.5, '느긋'], [1, '보통'], [1.5, '빠듯'], [2, '혹독']];
 const LOW = 30, VERY = 10, START = 80, AFTER_SKIP_H = 6;
 const JUMP = /\+\s*(?:\d+|\?)\s*(?:d|w|mo|y)/i;
@@ -45,13 +56,14 @@ export default {
     rules: (env) => [`ate, slept and washed are only about ${env.user || 'the user character'}, and only when it really happened in the text (not planned, offered or refused).`],
     start: () => ({ food: START, rest: START, clean: START, social: START, co: 0, log: [] }),
     reduce(S, { k, v, i }, env) {
+        setAt(S, env, i);
         const sp = Number(env?.cfg?.speed) || 1;
         const mark = (t) => { (S.log ??= []).push({ t, i }); if (S.log.length > 12) S.log.shift(); };
         if (k === 'with') {
             const t = String(v).trim();
             if (/^=?\s*\(?\s*(?:none|nobody|no one|alone|empty|-)?\s*\)?\s*$/i.test(t)) S.co = 0;
             else if (t.startsWith('=')) S.co = t.slice(1).split(/[,，、]/).filter((x) => x.trim()).length;
-            else for (const p of t.split(/\s*[;/]\s*|\s+(?=[+-])/)) S.co = Math.max(0, (S.co ?? 0) + (p.startsWith('+') ? 1 : p.startsWith('-') ? -1 : 0));
+            else for (const [sign] of withMoves(t)) S.co = Math.max(0, (S.co ?? 0) + (sign === '-' ? -1 : 1));
             if (S.co > 0) S.social = clamp(Math.max(S.social, 45));   // someone is here: at least no longer lonely
         } else if (k === 'time') {
             const h = Math.min(hoursIn(v), 72);
@@ -68,7 +80,7 @@ export default {
     },
     stateLines: (S, env) => { const L = live(env).filter((n) => n.id !== 'social'); return L.length ? [`needs: ${L.map((n) => `${n.id} ${Math.round(S[n.id])}/100`).join(', ')}`] : []; },
     // ✏️ numbers set by hand: kept as a difference, laid over what the story adds up to
-    adjust(S, env) { const a = env.store?.adj; if (a) for (const n of NEEDS) if (a[n.id]) S[n.id] = Math.max(0, Math.min(100, S[n.id] + a[n.id])); },
+    adjust(S, env) { setAt(S, env, Infinity); const a = env.store?.adj; if (a) for (const n of NEEDS) if (typeof a[n.id] === 'number' && a[n.id]) S[n.id] = Math.max(0, Math.min(100, S[n.id] + a[n.id])); },   // (a bare number: an offset from before 4.26.3)
     note(S, env) {
         const low = live(env).filter((n) => S[n.id] <= LOW);
         if (!low.length) return null;
@@ -94,7 +106,7 @@ export default {
             ${hint('시간과 「누구와 있는지」는 장면에서 그냥 받아 와요(AI에 더 안 물어요). 먹기 · 자기 · 씻기는 그런 말이 나온 답에서만 물어요. 30 아래로 내려가면 AI에 알려요.')}</details>
         ${(S.log ?? []).length ? card('최근', `<div class="mb4-chips">${S.log.slice(-8).reverse().map((x) => `<span class="mb4-chip">${x.t}</span>`).join('')}</div>`) : ''}
         <div class="mb4-hint mb4-viewonly">빠르기 · 쓸 욕구 · 직접 넣기는 ⋯ → ✏️ 고치기에 있어요.</div>`;
-        api.kit.editMore(el, api, [{ name: 'need', list: L, del: false, label: (n) => `${n.icon} ${n.name} (0~100)`, get: (n) => String(Math.round(S[n.id])), set: (n, t) => { const x = Math.max(0, Math.min(100, Math.round(+t))); if (!Number.isFinite(x)) return; const a = (api.store.adj ??= {}); a[n.id] = Math.round((a[n.id] ?? 0) + x - S[n.id]); } }]);
+        api.kit.editMore(el, api, [{ name: 'need', list: L, del: false, label: (n) => `${n.icon} ${n.name} (0~100)`, get: (n) => String(Math.round(S[n.id])), set: (n, t) => { const x = Math.max(0, Math.min(100, Math.round(+t))); if (!Number.isFinite(x)) return; const a = (api.store.adj ??= {}); a[n.id] = { v: x, at: api.env.last ?? -1 }; } }]);
         acts(el, {
             fix: (v) => { const [key, val] = v.split('='); api.fix(key, val); },
             say: (v) => { if (api.say(v)) api.toast('입력창에 적어 뒀어요.'); },

@@ -28,7 +28,8 @@ function lineOf(body, who) {
 export function parseMoment(text) {
     const m = BLOCK.exec(String(text ?? ''));
     if (!m) return null;
-    const attr = (n) => (new RegExp(`${n}\\s*=\\s*["'“”]?([^"'“”>]*)`, 'i').exec(m[1])?.[1] ?? '').trim();
+    // a value in double quotes may hold an apostrophe (who="Jo'anne"); single quotes, or a broken quote, as before
+    const attr = (n) => { const r = new RegExp(`${n}\\s*=\\s*(?:["“]([^"”>]*)["”]|'([^'>]*)'|["'“”]?([^"'“”>]*))`, 'i').exec(m[1]); return (r?.[1] ?? r?.[2] ?? r?.[3] ?? '').trim(); };
     let type = attr('type').toLowerCase();
     if (!TYPES.includes(type)) type = 'talk';
     const who = attr('who');
@@ -61,7 +62,7 @@ export function parseMoment(text) {
 // The people speaking in a block, in the order they first speak.
 export const castOf = (mo, fallback = '') => [...new Set([...(mo?.said ?? []).map((x) => x.who), fallback].map((x) => String(x ?? '').trim()).filter(Boolean))];
 export const hasMoment = (text) => /<moment\b/i.test(String(text ?? ''));
-export const stripMoment = (text) => String(text ?? '').replace(/\s*<moment\b[\s\S]*?(?:<\/moment\s*>|$)/i, '').trimEnd();
+export const stripMoment = (text) => String(text ?? '').replace(/\s*<moment\b[\s\S]*?(?:<\/moment\s*>|$)/gi, '').trimEnd();   // (every block, not only the first)
 
 // What stays in the story text once the block is taken out: the line itself, so the chat reads whole.
 export function proseFor(mo) {

@@ -30,7 +30,7 @@ function awayOf(env, who, p) {
     return null;
 }
 const nowMark = (env) => { const sc = env.peek?.('scene'); return sc ? sc.day * 24 + (sc.hrs ?? 0) : env.last ?? 0; };
-const TAG = /[\[(【]\s*(읽씹|안\s*읽음|잠수|반응|선물|송금|약속|위치|사진|영상|입력\s*중|스크린샷|캡처|차단\s*해제|차단|꺼짐|서비스\s*불가|yes|no)\s*[:：]?\s*([^\])】\n]*)[\])】]/gi;
+const TAG = /[\[(【]\s*(읽씹|안\s*읽음|잠수|반응|선물|송금|약속|위치|사진|영상|입력\s*중|스크린샷|캡처|차단\s*해제|차단|꺼짐|서비스\s*불가|yes|no)(?![a-z])\s*[:：]?\s*([^\])】\n]*)[\])】]/gi;
 // Reply text -> { lines, seen (left on read), unread, quiet: { why, hours }, gift, money, answer: 'yes'|'no'|'' }
 function parseReply(raw) {
     const o = { lines: [], seen: false, unread: false, quiet: null, react: '', gift: '', money: 0, answer: '', promise: '', place: '', media: [], typed: false, shot: false, block: '', off: null };
@@ -48,7 +48,7 @@ function parseReply(raw) {
         else if (k === '사진' || k === '영상') { if (v) o.media.push({ kind: k, v }); }
         else if (k === 'yes' || k === 'no') o.answer = k;
     }
-    o.lines = s.replace(TAG, '').split('\n').map((l) => l.replace(/^["“]|["”]$/g, '').replace(/^[^:\n]{1,20}:\s*/, '').trim()).filter(Boolean);
+    o.lines = s.replace(TAG, '').split('\n').map((l) => l.replace(/^["“]|["”]$/g, '').replace(/^[^:\n\d]{1,20}:\s*/, '')   /* «도윤: …» goes; «3:30에 …» stays */.trim()).filter(Boolean);
     return o;
 }
 const ASK_TEXT = { confess: '있잖아… 나 너 좋아해. 우리 사귈래?', propose: '나랑… 결혼해 줄래?' };
@@ -81,7 +81,8 @@ export default {
         const st = api.store, cfg = api.cfg, k = api.kit, T = threads(st), env = api.env, user = env.user || 'me';
         const day = env.peek('scene')?.day;
         const near = k.closeness(env.peek('bonds'), env.peek('heart'), env.user);
-        const known0 = [...new Set([...(st.recent ?? []), ...(env.peek('scene')?.with ?? []), ...Object.keys(env.peek('people')?.list ?? {}), ...Object.keys(T)])].filter((n) => n && n !== env.user && k.inCast(env)(n));
+        const own = Array.isArray(st.own) ? st.own : [];   // people added by hand with 「＋ 새 대화」: listed even when off the roster
+        const known0 = [...new Set([...(st.recent ?? []), ...(env.peek('scene')?.with ?? []), ...Object.keys(env.peek('people')?.list ?? {}), ...Object.keys(T)])].filter((n) => n && n !== env.user && (own.includes(n) || k.inCast(env)(n)));
         // the closest people first (💞 관계 · 💗 호감); equally close ones keep the most recent first
         const known = known0.map((n, j) => [n, j]).sort((a, b) => (near(b[0]) - near(a[0])) || a[1] - b[1]).map(([n]) => n);
         if (st.who && !known.includes(st.who)) st.who = '';
@@ -195,6 +196,8 @@ export default {
             const gaveNow = () => (T[w] ?? []).filter((m) => m.me && m.wait && (m.media === '송금' || m.att === '선물'));
             const replyPrompt = (extra = '') => `[TASK] Do NOT continue the story and do not narrate. Write ONLY ${w}'s text-message reply to ${user}'s latest texts, as ${w}${about()} would type it on a phone right now.\n\n[What is known]\n${facts()}\n${PP.sum ? `Summary of their earlier texts: ${PP.sum}\n` : ''}\n[The story so far, latest part]\n${story()}\n\n[Texts, oldest first]\n${memory(w, user, T[w] ?? [], cfg.recall)}\n${tone}${extra}\nShort, like real texts: one text per line (usually 1 to 3), same language as the texts, no name tag, no quotes, no narration.${cfg.cut === true ? `\nOnly if the relationship is truly broken, ${w} may not answer: then output exactly [읽씹] or [안읽음] and nothing else.` : ''}${cfg.cut === true ? `\nIf ${w} will be unreachable for a while after this (going to sleep, working, upset), add a last line [잠수: short reason | hours 1-12].` : ''}\nIf ${w} sends ${user} a gift or money in this reply, add a last line [선물: item] or [송금: number]; without that line nothing arrives.${gaveNow().length ? `\n${user} has just sent ${w}: ${gaveNow().map((m) => m.text).join(', ')}. React to it in the texts, and add a last line [반응: 좋아함] if ${w} is glad of it, [반응: 그저그럼] if it means little, or [반응: 싫어함] if it upsets or burdens ${w} — as ${w} would truly take it.` : ''}\nIf ${w} makes a promise or plan with ${user}, add [약속: what, when]. If ${w} shares where they are, add [위치: place]. If ${w} sends a photo or a video, add [사진: what it shows] or [영상: what it shows] (described in words).\n\nStay consistent with ${w}'s own earlier texts in this chat: read them first. Keep the same mood unless ${user}'s latest text gives a clear reason to change it — no sudden mood swings out of nowhere. Never contradict or undo what ${w} just said (e.g. asking what ${user} is doing, then snapping «go to sleep», then asking «sleepy?»). Each text follows from the one before. Texting manners: a real back-and-forth. Never brush ${user} off: no «go to sleep», «I'm busy», «whatever», «forget it», «do what you want», «later» or one-word cold replies to get out of talking — even when ${w} is upset, ${w} stays and shows it with substance (says what is bothering them, teases, sulks, argues, asks back). When ${w} texts first, open with something specific (what they are doing, something they saw, a reason), not a bare «are you asleep? / what are you doing?». Do NOT nag, lecture, scold, threaten or give orders; do NOT announce coming over or tell ${user} to open the door / wait up; do NOT end, cut short or walk away from the conversation (no «go to sleep», «talk later», «I'm hanging up») unless ${user} ends it. Answer what ${user} said and leave room to keep talking.\nStatus tags, only when they truly happen: [입력중] (${w} started typing, then stopped and sent nothing), [스크린샷] (${w} screenshotted the chat), [차단] / [차단해제] (${w} blocks / unblocks ${user}), [꺼짐: why | hours] or [서비스불가: why | hours] (the phone cannot be reached).\nOutput only the messages and tags.`;
             const take = (raw, opts = {}) => {
+                // the chat was switched while waiting: nothing of this answer may land in the chat that is open now
+                if (api.same && !api.same()) return parseReply('');
                 const r = parseReply(raw), mine = (T[w] ??= []).filter((m) => m.me && m.wait), gave = mine.filter((m) => m.media === '송금' || m.att === '선물');
                 for (const m of mine) { if (r.lines.length) delete m.wait; m.read = !r.unread; }
                 PP.note = r.unread ? 'unread' : r.seen ? 'seen' : '';
@@ -231,7 +234,7 @@ export default {
             handlers = {
                 open: (n) => { st.who = n; st._panel = ''; api.save(); api.redraw(); },
                 group: () => api.go('page:contacts:group'),
-                add: () => { const n = k.val(el, '[data-f="new"]'); if (n) { T[n] ??= []; bump(n); st.who = n; api.save(); api.redraw(); } },
+                add: () => { const n = k.val(el, '[data-f="new"]').slice(0, 40); if (n) { T[n] ??= []; bump(n); st.own = [...new Set([...(Array.isArray(st.own) ? st.own : []), n])].slice(-30); st.who = n; api.save(); api.redraw(); } },
                 panel: (v) => { st._panel = st._panel === v ? '' : v; api.redraw(); },
                 tell: (_v, c) => { st.tell = c.checked; api.save(); },
                 cut: (_v, c) => { cfg.cut = c.checked; api.save(); api.redraw(); },

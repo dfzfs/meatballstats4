@@ -413,7 +413,7 @@ test('panel: a tap on the place in 시간·장소 opens the map inside where the
     win.close(); panel.unmount();
 });
 test('4.23: versions, and the map\'s old pictures are not used any more', () => {
-    assert.ok(['4.23.0', '4.24.0', '4.25.0', '4.26.0', '4.26.1', '4.26.2'].includes(JSON.parse(read('manifest.json')).version));
+    assert.ok(['4.23.0', '4.24.0', '4.25.0', '4.26.0', '4.26.1', '4.26.2', '4.26.3'].includes(JSON.parse(read('manifest.json')).version));
     assert.match(read('src/st/host.js'), /VERSION = '4\.2[3-9]\.\d+'/);
     const map = read('src/apps/map.js');
     assert.doesNotMatch(map, /board\.js|elev\.js|img\/tiles|tile_/);

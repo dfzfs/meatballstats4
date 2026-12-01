@@ -413,9 +413,16 @@ export class Engine {
         if (!isReply(m)) return 0;
         let user = '';
         for (let j = i - 1; j >= 0; j--) { if (isUserTurn(chat[j])) { user = chat[j].mes ?? ''; break; } if (isReply(chat[j])) break; }
-        const st = this.host.store(true);
-        delete (st.ev ??= {})[fingerprint(m)];
-        return this.read({ force: { i, fp: fingerprint(m), reply: body(m.mes), user } });
+        if (this.busy || this.paused()) return 0;                       // nothing would be read now: the old record stays
+        const st = this.host.store(true), fp = fingerprint(m), old = (st.ev ??= {})[fp];
+        delete st.ev[fp];
+        let n = 0;
+        try { n = await this.read({ force: { i, fp, reply: body(m.mes), user } }); }
+        finally {
+            // a failed or unusable answer never costs what was recorded before
+            if (old && (!st.ev[fp] || st.ev[fp].fail)) { st.ev[fp] = old; if (this.host.store(false) === st) { this.touch(); this.host.saveChat(); this.refresh(); this.host.changed(); } }
+        }
+        return n;
     }
 
     // The newest reply was extended, not replaced: its record and hand-made corrections move to the longer text.

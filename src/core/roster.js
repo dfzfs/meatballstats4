@@ -2,7 +2,7 @@
 // A line the reader writes about anyone else is not kept at all; lines already recorded about someone who is not on
 // the roster stay in the chat's data but are passed over when the ledger is added up, so ticking that person again
 // brings everything back. The person's own character is always allowed.
-import { resolve, bare } from './names.js';
+import { resolve, bare, WITH_SPLIT } from './names.js';
 
 const NOBODY = /^(?:\(?(?:none|nobody|no one|alone|empty)\)?)$/i;
 const ME = /^(?:\{\{user\}\}|user|you|the user|me|나|너|당신|player|protagonist)$/i;
@@ -13,7 +13,7 @@ export const ONE = ['lead', 'wear', 'body', 'mark', 'carry', 'pos', 'npc', 'gone
 export const ROSTER_START = 3;
 export const PERSON_KEYS = new Set(['with', 'tie', ...PAIR, ...ONE]);
 const lhs = (v) => { const s = String(v), i = s.indexOf('='); return i < 0 ? s : s.slice(0, i); };
-const listOf = (v) => String(v).replace(/^\s*=\s*/, '').split(/\s*[,，、;]\s*/).map((x) => x.trim()).filter(Boolean);
+const listOf = (v) => String(v).replace(/^\s*=\s*/, '').split(WITH_SPLIT).map((x) => x.trim()).filter(Boolean);
 // every name a line is about (the reader's own spelling)
 export function namesIn(k, v) {
     if (!PERSON_KEYS.has(k)) return [];

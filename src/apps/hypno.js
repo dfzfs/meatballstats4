@@ -24,7 +24,7 @@ export default {
     },
     onReply(env) {
         const st = env.store; if (!(st.on ?? []).length) return false;
-        if (env.gen === 'swipe' || env.gen === 'regenerate') return false;
+        if (env.gen === 'swipe' || env.gen === 'regenerate' || env.gen === 'continue') return false;   // (continue: the same reply, longer)
         const here = env.peek?.('scene')?.with ?? null;
         for (const x of st.on) if (!here || here.includes(x.who)) x.left -= 1;      // only counts while they are on the page
         const done = st.on.filter((x) => x.left <= 0);
