@@ -455,14 +455,15 @@ function drawMascot(body) {
 //    app's own window has a 📌 to put it on the corner's icon row. Every change redraws the screen at once.
 function drawPset(body) {
     const c = cfg(), P = c.panel, on = panelMod.appsOn(R.engine).map((a) => a.id), DK = panelMod.DK;
-    const corner = P.layout === 'corner', row = DK.dockApps(on, P), rest = on.filter((a) => !row.includes(a));
+    // 4.26 phones have the side panel only (the corner layout is for a PC): no choice, and no corner options, on a narrow screen
+    const phone = panelMod.narrow(), corner = !phone && P.layout === 'corner', row = DK.dockApps(on, P), rest = on.filter((a) => !row.includes(a));
     const name = (id) => meta(id)?.name ?? id;
     const seg = (key, list, cur) => `<div class="mb4-seg" role="group">${list.map(([k, t]) => `<button class="${String(cur) === String(k) ? 'on' : ''}" data-${key}="${k}" aria-pressed="${String(cur) === String(k)}">${t}</button>`).join('')}</div>`;
     const chip = (id, i) => `<span class="mb4-dkchip">${appLi(id, 13)}<b>${esc(name(id))}</b><button class="mb4-icobtn" data-mv="${esc(id)}" data-by="-1" aria-label="${esc(name(id))} 앞으로" ${i === 0 ? 'disabled' : ''}>${li('arrow-left', 12)}</button><button class="mb4-icobtn" data-mv="${esc(id)}" data-by="1" aria-label="${esc(name(id))} 뒤로" ${i === row.length - 1 ? 'disabled' : ''}>${li('arrow-right', 12)}</button><button class="mb4-icobtn" data-pin="${esc(id)}" aria-label="${esc(name(id))} 빼기">${li('x', 12)}</button></span>`;
     const gl = DK.glanceRows(on, { ...P, glance: undefined }), glOn = DK.glanceRows(on, P);
     body.innerHTML = `<p class="mb4-lead">화면에 뭘 어떻게 띄울지 골라요. 고르면 바로 바뀌어요.</p>
-        <section class="mb4-card"><h5 class="mb4-card-h">${li('layout-grid', 13)} 배치</h5>${seg('lay', [['panel', '가장자리 패널'], ['corner', '모서리형']], corner ? 'corner' : 'panel')}
-            ${kit.hint(corner ? '모서리형: 한쪽 위에 아이콘 줄(누르면 그 아래 같은 자리 · 같은 크기로 창이 떠요), 다른 쪽 위에 한눈에 보는 수치. 아래 두 모서리는 비워 둬요.' : '가장자리 패널: 화면 끝에 붙는 패널이에요. 카드 머리의 아이콘을 누르면 그 창이 열려요.')}</section>
+        <section class="mb4-card"><h5 class="mb4-card-h">${li('layout-grid', 13)} 배치</h5>${phone ? kit.hint('휴대폰에서는 가장자리 패널만 써요. 모서리형은 PC 화면에서만 골라요.') : `${seg('lay', [['panel', '가장자리 패널'], ['corner', '모서리형']], corner ? 'corner' : 'panel')}
+            ${kit.hint(corner ? '모서리형: 한쪽 위에 아이콘 줄(누르면 그 아래 같은 자리 · 같은 크기로 창이 떠요), 다른 쪽 위에 한눈에 보는 수치. 아래 두 모서리는 비워 둬요.' : '가장자리 패널: 화면 끝에 붙는 패널이에요. 카드 머리의 아이콘을 누르면 그 창이 열려요.')}`}</section>
         ${corner ? `<section class="mb4-card" data-dockset><h5 class="mb4-card-h">${li('circle-dot', 13)} 아이콘 줄 (하는 곳)</h5>
             <div class="mb4-dkchips">${row.map(chip).join('') || '<small>비어 있어요</small>'}</div>
             ${rest.length ? `<label class="mb4-label">더 띄우기</label><div class="mb4-chips">${rest.map((id) => `<button class="mb4-btn ghost sm" data-pin="${esc(id)}" ${row.length >= DK.DOCK_MAX ? 'disabled' : ''}>${appLi(id, 12)} ${esc(name(id))}</button>`).join('')}</div>` : ''}
@@ -763,8 +764,8 @@ function drawSet(body) {
             <label class="mb4-label">위치</label>${seg('pside', [['right', '오른쪽'], ['left', '왼쪽']], c.side === 'left' ? 'left' : 'right')}
             <label class="mb4-label">펼쳤을 때</label>${seg('pmode', [['over', '덮기'], ['push', '밀기']], P.mode === 'push' ? 'push' : 'over')}
             ${kit.hint('덮기: 채팅 위에 살짝 얹혀요. 밀기: 채팅 칸이 옆으로 비켜요. 접으면 가장자리에 아이콘 줄만 남아요.')}
-            <label class="mb4-label">배치</label>${seg('playout', [['panel', '패널'], ['corner', '모서리 게임형']], P.layout === 'corner' ? 'corner' : 'panel')}
-            ${kit.hint('모서리 게임형은 넓은 화면에서만 돼요. 채팅 옆에 자리가 모자라면 저절로 패널로 보여요.')}
+            ${panelMod.narrow() ? '' : `<label class="mb4-label">배치</label>${seg('playout', [['panel', '패널'], ['corner', '모서리 게임형']], P.layout === 'corner' ? 'corner' : 'panel')}
+            ${kit.hint('모서리 게임형은 PC의 넓은 화면에서만 돼요. 채팅 옆에 자리가 모자라면 저절로 패널로 보여요. 휴대폰에서는 늘 가장자리 패널이에요.')}`}
             <label class="mb4-label">글꼴</label>${seg('pfont', FONTS, fontMode())}
             ${kit.hint('박다현체(온글잎)가 컴퓨터에 깔려 있거나 테마가 불러오면 그 글꼴로, 아니면 글꼴 공개 주소에서 받아 써요. 그것도 안 되면 테마 글꼴로 보여요.')}
             <label class="mb4-label">아이콘</label><div class="mb4-seg">${[['pic', '선 아이콘'], ['emoji', '이모지']].map(([v, n]) => `<button class="${(c.icons === 'emoji' ? 'emoji' : 'pic') === v ? 'on' : ''}" data-icons="${v}">${n}</button>`).join('')}</div>

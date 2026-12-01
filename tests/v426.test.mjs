@@ -86,3 +86,11 @@ test('마켓 lists 🎮 미트볼 순간 under 「함께 오는 확장」, and �
     assert.match(idx, /setTimeout\(syncMoment, 800\)/);
     assert.match(idx, /unpaint\(\); \}\n    syncMoment\(\);/);
 });
+
+test('phones have the side panel only: on a narrow screen 화면 꾸미기 and 설정 offer no corner layout', () => {
+    const w = read('src/ui/win.js'), p = read('src/ui/panel.js');
+    assert.match(p, /if \(narrow\(\)\) return 'drawer';/, 'a narrow screen never gets the corner layout');
+    assert.match(w, /phone = panelMod\.narrow\(\), corner = !phone && P\.layout === 'corner'/);
+    assert.match(w, /\$\{phone \? kit\.hint\('휴대폰에서는 가장자리 패널만 써요/);
+    assert.match(w, /\$\{panelMod\.narrow\(\) \? '' : `<label class="mb4-label">배치<\/label>/);
+});
