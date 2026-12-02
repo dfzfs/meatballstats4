@@ -94,7 +94,7 @@ test('map: rows and columns with no place are drawn as roads (not lines of empty
     el.querySelector('[data-act="arr"]') && click(el.querySelector('[data-act="arr"]'));
     def.render(el, api);
     if (el.querySelector('.mbc-wrap.mbc-arr')) assert.doesNotMatch(el.querySelector('.mbc-grid').style.gridTemplateColumns, /0\.3/, 'arranging: full blocks everywhere');
-    assert.match(read('src/apps/map.js'), /\.mbc-badge\{position:relative;display:grid;place-items:center;width:76%;height:76%;border:0;/, 'badges without an outline');
+    assert.match(read('../meatball4-map/map.js'), /\.mbc-badge\{position:relative;display:grid;place-items:center;width:76%;height:76%;border:0;/, 'badges without an outline');
 });
 
 test('phone: the closed drawer is clipped at the edge, never slid past it (a page wider than the phone cut centred dialogs on the left)', () => {

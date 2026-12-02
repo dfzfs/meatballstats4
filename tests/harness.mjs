@@ -4,7 +4,17 @@
 import { JSDOM } from 'jsdom';
 
 const ROOT = new URL('../src/', import.meta.url).href;
-export const src = (p) => `${ROOT}${p}`;
+// 4.28: apps installed on their own (meatball4-*) live in folders next to this one. The tests still drive them
+// together with the core, so check those folders out beside meatballstats4 before running the tests.
+export const HOMES = {"look": "meatball4-cast", "secrets": "meatball4-cast", "mind": "meatball4-cast", "schedule": "meatball4-plan", "calendar": "meatball4-plan", "map": "meatball4-map", "stats": "meatball4-stats", "life": "meatball4-life", "director": "meatball4-director", "echo": "meatball4-echo", "guard": "meatball4-guard", "memo": "meatball4-memo", "choices": "meatball4-choices", "custom": "meatball4-custom", "dice": "meatball4-dice", "contacts": "meatball4-contacts", "group": "meatball4-contacts", "touch": "meatball4-contacts", "fortune": "meatball4-fortune", "fate": "meatball4-fortune", "music": "meatball4-music", "twist": "meatball4-twist", "hypno": "meatball4-twist", "album": "meatball4-album", "news": "meatball4-news"};
+const MAP_UI = ['citymap', 'mapgeo', 'elev'];
+const SIB = new URL('../../', import.meta.url).href;
+export const src = (p) => {
+    const m = /^apps\/([a-z]+)\.js$/.exec(p), u = /^ui\/([a-z]+)\.js$/.exec(p);
+    if (m && HOMES[m[1]]) return `${SIB}${HOMES[m[1]]}/${m[1]}.js`;
+    if (u && MAP_UI.includes(u[1])) return `${SIB}meatball4-map/ui/${u[1]}.js`;
+    return `${ROOT}${p}`;
+};
 
 // A tiny page, so app screens can be drawn and clicked (jsdom).
 export function page() {
