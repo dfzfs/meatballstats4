@@ -6,11 +6,12 @@ import { esc, card, hint, acts, val, empty, pill, TOD_KO, room } from '../ui/kit
 import { namedDate, anchoredDate, startMs, dayOn, dayDate, utc, dimOf, FUZZY_NOM, tick, newClock, readDate as dateText } from '../core/clock.js';
 import { plain, spendPlain, stamped, spendStamped } from '../core/once.js';
 import { withMoves } from '../core/names.js';
+import { DAY, startFrom, dayOfIso, cyDays, cycleOn, cycleToday } from '../core/cycle.js';
+export { cycleOn, cycleToday };
 
 // a picked day is «YYYY-MM-DD»; «u» (date unknown) and «w:…» (a week row) are not days
 const isDay = (p) => /^\d{4}-\d{2}-\d{2}$/.test(String(p ?? ''));
 
-const DAY = 86400000;
 const WD_KO = ['일', '월', '화', '수', '목', '금', '토'];
 const WD_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MON_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -19,15 +20,9 @@ const iso = (d) => d.toISOString().slice(0, 10);
 // from an earlier Meatball hold those dates), so the calendar is never empty when the story has a date.
 // Day 1's date. The story's own last readable date wins (it carries the story's year, e.g. 1525); the start date the
 // person typed is used only while the story has named no readable date.
-const startFrom = (store, sc) => {
-    // day 1's date from the story's dates (also while a «며칠 뒤» stretch is open: the days before it are known)
-    const mine = startMs(store?.start), y1 = store?.year1 ?? (mine == null ? null : new Date(mine).getUTCFullYear()), o = sc?.cal ? dayOn({ cal: { ...sc.cal, fz: null } }, 1, y1) : null;
-    return o ? utc(o.y, o.m, o.d).getTime() : mine;
-};
 const startOf = (env) => startFrom(env.store, env.peek?.('scene'));
 // The calendar date of a story day (day 1 = the start date).
 export const dateOf = (start, day) => new Date(start + (day - 1) * DAY);
-const dayOfIso = (start, s) => { const t = Date.parse(`${s}T00:00:00Z`); return Number.isNaN(t) ? null : Math.round((t - start) / DAY) + 1; };
 const marks = (env) => (Array.isArray(env.store.marks) ? env.store.marks : []).filter((m) => m?.date && m?.label);
 const fmtEN = (d, wd = d.getUTCDay()) => `${WD_EN[wd]}, ${MON_EN[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
 // D-day words: D-3 · D-DAY · D+100
@@ -61,15 +56,6 @@ function upcoming(env, now, span = 14) {
 }
 // The optional cycle. Start days are kept as dates («2026-03-04»), so a change in how story days are counted never
 // moves them; a number is a story day, kept only while the story has no date at all.
-const cyDays = (cyc, start) => (cyc?.starts ?? []).map((s) => (typeof s === 'string' ? (start == null ? null : dayOfIso(start, s)) : Number.isInteger(s) ? s : null)).filter((n) => n != null);
-// day n of a period (or 0) on story day `day`
-export function cycleOn(cyc, day, start = null) {
-    if (!cyc?.on) return 0;
-    const past = cyDays(cyc, start).filter((n) => n <= day).sort((a, b) => a - b), last = past.at(-1);
-    if (last == null) return 0;
-    const len = cyc.len || 28, dur = cyc.dur || 5, k = (day - last) % len;
-    return day - last < len * 3 && k < dur ? k + 1 : 0;   // predicted for three cycles after the last one marked
-}
 
 // what the cycle box says now, so it is clear whether anything is marked and whether today is in it
 // 📜 Every AI reply on the calendar (as the third generation showed it): the story day each reply was on, counted
@@ -113,7 +99,6 @@ export function rollAll(R, year1, rnd = Math.random) {
 const fourDigitsOr = (y) => (Number.isInteger(y) && y >= 1000 && y <= 9999 ? y : new Date().getUTCFullYear());
 const ranges = (ids) => { const out = []; for (const x of [...new Set(ids)].sort((a, b) => a - b)) { const r = out.at(-1); if (r && x - r[1] <= 2) r[1] = x; else out.push([x, x]); } return out.map(([a, b]) => (a === b ? `#${a}` : `#${a}~#${b}`)).join(', '); };
 // for other apps (contacts): the period day today, from the calendar's saved data and the scene
-export const cycleToday = (store, sc) => (sc ? cycleOn(store?.cycle, sc.day, startFrom(store, sc)) : 0);
 const cyNow = (cyc, day, start) => {
     if (!cyc.starts?.length) return '<p class="mb4-hint">시작일을 표시해야 기간이 잡혀요.</p>';
     const cd = cycleOn(cyc, day, start);

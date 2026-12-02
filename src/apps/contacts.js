@@ -1,7 +1,7 @@
 // Built into Meatball 4 (was a separately installed app). Fetched only when switched on.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clip = (s, n) => { const t = String(s ?? '').trim(); return t.length > n ? t.slice(0, n) : t; };
-import { cycleToday } from './calendar.js';
+import { cycleToday } from '../core/cycle.js';
 import { startMs } from '../core/clock.js';
 import { plain, spendPlain, stamped, spendStamped, isReroll, sameReply } from '../core/once.js';
 const one = (t) => String(t ?? '').replace(/\s*\n+\s*/g, ' ').trim();
