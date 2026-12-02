@@ -38,7 +38,7 @@ export function drawSettings(body, kit) {
         const cur = String(s[k] ?? '');
         return `<label class="mb4-label">${h(label)}<select class="mb4-input" data-mbm="${k}">${opts.map(([v, t]) => `<option value="${h(v)}" ${String(v) === cur ? 'selected' : ''}>${h(t)}</option>`).join('')}</select></label>${hint ? kit.hint(hint) : ''}`;
     };
-    body.innerHTML = `<p class="mb4-lead">소설이 흘러가다가 내가 답하거나 고를 순간이 오면 창이 떠요. 🛍 마켓에서 지우면 AI에 아무것도 보내지 않아요.</p>
+    body.innerHTML = `<p class="mb4-lead">소설이 흘러가다가 내가 답하거나 고를 순간이 오면 창이 떠요. 위에서 끄면 AI에 아무것도 보내지 않아요.</p>
         ${SW.map(([title, rows]) => kit.card(title, rows.map((r) => sw(...r)).join(''))).join('')}
         ${kit.card('얼마나 · 어떻게', SEL.map(sel).join(''))}`;
     body.querySelectorAll('[data-mbm]').forEach((el) => el.addEventListener('change', () => {

@@ -69,8 +69,8 @@ test('mini window: everything the phone held is still reachable (앱 · 마켓 �
     // 설정 still has the long-standing parts
     // 4.27.1: one tab at a time
     let text = '';
-    for (const tab of ['basic', 'look', 'people', 'ai', 'tr', 'more']) { await win.open(R, `set:${tab}`); text += d.querySelector('#mb4-win .mb4-body').textContent; }
-    for (const part of ['전체 멈춤', '요약 확장이랑 같이 쓰기', '지금 AI에 보내는 쪽지', '토큰 미터', '백업', '이 채팅의 미트볼 기록 지우기', '인물 얼굴', '고정 명단']) assert.ok(text.includes(part), part);
+    for (const tab of ['basic', 'look', 'people', 'ai', 'tr', 'moment', 'more']) { await win.open(R, `set:${tab}`); text += d.querySelector('#mb4-win .mb4-body').textContent; }
+    for (const part of ['전체 멈춤', '요약 확장이랑 같이 쓰기', '지금 AI에 보내는 쪽지', '토큰 미터', '백업', '이 채팅의 미트볼 기록 지우기', '인물 얼굴', '고정 명단', '미트볼 순간 쓰기']) assert.ok(text.includes(part), part);
     await win.open(R, 'set'); click(d.querySelector('#mb4-win [data-settab="people"]')); await wait();
     assert.ok(d.querySelector('#mb4-win [data-c="roster"]'), 'a tab is a tap away');
     assert.equal(t.E.stats.calls, 0, 'opening screens asks no model');

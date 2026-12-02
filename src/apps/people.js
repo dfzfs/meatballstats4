@@ -187,7 +187,9 @@ export default {
                 <div class="mb4-btnrow"><input class="mb4-input" data-pf="callto" data-n="${esc(p.name)}" maxlength="40" placeholder="누구를"><input class="mb4-input" data-pf="callas" data-n="${esc(p.name)}" maxlength="40" placeholder="뭐라고 부르나"></div>
                 <div class="mb4-btnrow"><button class="mb4-btn" data-act="pfix" data-v="${esc(p.name)}">고치기</button><button class="mb4-btn ghost" data-act="hide" data-v="${esc(p.name)}">🗑 지우기</button><button class="mb4-btn ghost" data-act="gone" data-v="${esc(p.name)}">${p.gone ? '↩ 돌아왔어요' : '👋 이야기에서 떠남'}</button></div>
             </details>`)])) : empty('👥', '아직 만난 사람이 없어요', '명단에 있는 사람이 이야기에 나오면 여기 생겨요'))
-            + (Object.keys(st.hide ?? {}).length ? card('🗑 지운 사람', `<div class="mb4-chips">${Object.keys(st.hide).map((n) => `<button class="mb4-btn ghost sm" data-act="unhide" data-v="${esc(n)}">↩ ${esc(n)}</button>`).join('')}</div>${hint('누르면 되살아나요. 이야기에 다시 나와도 저절로 돌아와요.')}`) : '')
+            // 4.27.2: a deleted person can still get a face (no recording comes back with it); 「목록 비우기」 forgets the list at once
+            + ((() => { const gone = Object.keys(st.hide ?? {}).filter((n) => !st.hideQuiet?.[n]); return gone.length ? card('🗑 지운 사람', `${gone.map((n) => `<div class="mb4-row"><span class="mb4-face">${faceIn(n)}</span><span class="mb4-row-v">${esc(n)}</span><button class="mb4-btn ghost sm" data-go="faces" data-fname="${esc(n)}" title="기록은 되살리지 않고 얼굴만 정해요">🙂 얼굴만</button><button class="mb4-btn ghost sm" data-act="unhide" data-v="${esc(n)}">↩ 되살리기</button></div>`).join('')}
+                <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="hideclear">🧹 이 목록 한번에 비우기</button></div>${hint('「얼굴만」은 기록을 되살리지 않고 이모지 · 그림만 정해요. 「되살리기」는 기록도 다시 해요. 이야기에 다시 나오면 저절로 돌아와요. 「비우기」는 이 목록에서만 치워요 (지운 건 그대로 지워진 채예요).')}`) : ''; })())
             + card('＋ 사람 더하기', `<div class="mb4-btnrow"><input class="mb4-input" data-f="nname" maxlength="40" placeholder="이름"><input class="mb4-input" data-f="nabout" maxlength="100" placeholder="어떤 사람"><button class="mb4-btn ghost" data-act="padd">넣기</button></div>`)
             + card('🔀 이름 합치기', `${Object.keys(st.alias).length ? Object.entries(st.alias).map(([k, v]) => `<div class="mb4-row"><span class="mb4-row-v">${esc(k)} → ${esc(v)}</span><button class="mb4-x" data-act="unalias" data-v="${esc(k)}" aria-label="풀기">✕</button></div>`).join('') : ''}
                 <div class="mb4-btnrow"><input class="mb4-input" data-f="from" maxlength="40" placeholder="다른 이름 (예: 별명)"><input class="mb4-input" data-f="to" maxlength="40" placeholder="원래 이름"><button class="mb4-btn ghost" data-act="alias">합치기</button></div>`)
@@ -203,8 +205,9 @@ export default {
             merge: (v) => { const [from, to] = v.split('|'); st.alias[from.toLowerCase()] = to; save(); },
             alias: () => { const from = (el.querySelector('[data-f="from"]').value ?? '').trim(), to = (el.querySelector('[data-f="to"]').value ?? '').trim(); if (from && to && from !== to) { st.alias[from.toLowerCase()] = to; save(); } },
             unalias: (k) => { delete st.alias[k]; save(); },
-            hide: (n) => { (st.hide ??= {})[n] = Math.max(api.env.last ?? 0, S.list[n]?.i ?? 0); api.toast(`${n}을(를) 목록에서 지웠어요.`); save(); },
-            unhide: (n) => { if (st.hide) delete st.hide[n]; save(); },
+            hide: (n) => { if (st.hideQuiet) delete st.hideQuiet[n]; (st.hide ??= {})[n] = Math.max(api.env.last ?? 0, S.list[n]?.i ?? 0); api.toast(`${n}을(를) 목록에서 지웠어요.`); save(); },
+            unhide: (n) => { if (st.hide) delete st.hide[n]; if (st.hideQuiet) delete st.hideQuiet[n]; save(); },
+            hideclear: () => { st.hideQuiet ??= {}; for (const n of Object.keys(st.hide ?? {})) st.hideQuiet[n] = 1; api.toast('지운 사람 목록을 비웠어요.'); save(); },
             pfix: (n) => {
                 const g = (k) => String(el.querySelector(`[data-pf="${k}"][data-n="${CSS.escape(n)}"]`)?.value ?? '').trim(), P = S.list[n] ?? {};
                 let did = 0;

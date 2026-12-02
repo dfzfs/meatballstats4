@@ -64,3 +64,19 @@ test('👥 인물: someone removed, or left out by 📌 고정, is gone from the
     assert.deepEqual(t.E.envOf('schedule').store.sel, ['미루'], 'the schedule offers only the cast');
     assert.doesNotMatch(el.textContent, /소담|한결|새벽=/);
 });
+
+test('👥 인물 4.27.2: a deleted person gets a face only (stays deleted); the deleted list empties at once', async () => {
+    page();
+    const t = await setup({ apps: ['scene', 'people'], chat: chatOf([{ reply: '서점.' }], '미루'), user: '보리', char: '미루' });
+    t.record(0, [['npc', '미루=서점 주인'], ['npc', '가온=손님']]);
+    const el = document.createElement('div');
+    const draw = async () => (await import(src('apps/people.js'))).default.render(el, await apiFor(t.E, 'people', { draw: () => draw() }));
+    await draw();
+    [...el.querySelectorAll('[data-act="hide"]')].find((b) => b.dataset.v === '가온').click(); await draw();
+    const faceOnly = [...el.querySelectorAll('[data-go="faces"]')].find((b) => b.dataset.fname === '가온');
+    assert.ok(faceOnly, '「얼굴만」 for the deleted one');
+    assert.ok(!t.E.state('people').list['가온'], 'still deleted');
+    el.querySelector('[data-act="hideclear"]').click(); await draw();
+    assert.equal(el.textContent.includes('지운 사람'), false, 'the list is empty');
+    assert.ok(!t.E.state('people').list['가온'], 'and still deleted');
+});

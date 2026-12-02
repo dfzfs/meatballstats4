@@ -78,10 +78,10 @@ test('sync(): 미트볼 off or not got -> nothing is loaded; separate installed 
     assert.equal(B.running(), false);
 });
 
-test('마켓 lists 🎮 미트볼 순간 under 「함께 오는 확장」, and 미트볼 on / off starts / stops it', () => {
+test('🎮 미트볼 순간 is switched in ⚙️ 설정 › 🎮 순간 (4.27.2: not in 마켓), and 미트볼 on / off starts / stops it', () => {
     const w = read('src/ui/win.js');
-    assert.match(w, /🎮 함께 오는 확장/); assert.match(w, /data-moment/); assert.match(w, /bundle\.setMoment\(on\)/);
-    assert.match(w, /data-go="moment">설정</); assert.match(w, /moment: \['미트볼 순간', drawMoment\]/);
+    assert.doesNotMatch(w, /🎮 함께 오는 확장/); assert.match(w, /data-moment/); assert.match(w, /bundle\.setMoment\(on\)/);
+    assert.match(w, /\['moment', '🎮 순간'\]/); assert.match(w, /moment: \['미트볼 순간', drawMoment\]/); assert.match(w, /function drawMoment\(\) \{ go\('set:moment'\); \}/);
     const idx = read('index.js');
     assert.match(idx, /setTimeout\(syncMoment, 800\)/);
     assert.match(idx, /unpaint\(\); \}\n    syncMoment\(\);/);
