@@ -23,7 +23,8 @@ const ABOUT = `Meatball 4 facts (answer questions from these; never invent featu
 - Every app screen has its own ✏️ 직접 고치기 for hand edits.
 - Status screen in another language than the story (e.g. a Japanese story, Korean screen): ⚙️ 설정 → 🤖 읽는 AI tab → 📝 상태창에 적을 말. The reader then writes in that language in its ONE call; no translation call. 「이름도 이 말로」 moves names too. Older records stay as they were until they change.
 - 🌐 화면 번역 is the other way: 무료 uses SillyTavern's own translator (no AI call); 제대로 (AI) is one more call, but only for new words (kept in a per-chat dictionary, sent in batches).
-- ⚙️ 설정 has tabs: ⏯ 기본 (멈춤 · 요약 확장 · 백업) · 🎨 화면 (패널 · 글꼴 · 아이콘 · 화면 꾸미기 · 마스코트) · 👥 인물 (고정 명단 · 얼굴) · 🤖 읽는 AI (연결 · 기록 언어 · 간격 · 쪽지 · 토큰) · 🌐 번역 · 🎮 순간 (미트볼 순간 켜기/끄기와 그 설정 — not in 🛍 마켓 any more) · 🩺 점검.
+- 🛍 앱스토어 (was 🛍 마켓 until 4.28): switch apps on and off. 25 apps are not inside Meatball since 4.28 (차림새 비밀 속마음 일정 달력 지도 수치 생활 지시 되풀이 막기 어긋남 지킴이 메모 선택지 내 칸 주사위 연락 단체방 연인의 손길 점집 운명 추천 음악 이야기 장치 최면 앨범 소식): 「내려받기」 installs one as a SillyTavern extension, then a page reload switches it on; 🗑 removes it. Their records stay in the chat.
+- ⚙️ 설정 has tabs: ⏯ 기본 (멈춤 · 요약 확장 · 백업) · 🎨 화면 (패널 · 글꼴 · 아이콘 · 화면 꾸미기 · 마스코트) · 👥 인물 (고정 명단 · 얼굴) · 🤖 읽는 AI (연결 · 기록 언어 · 간격 · 쪽지 · 토큰) · 🌐 번역 · 🎮 순간 (미트볼 순간 켜기/끄기와 그 설정 — not in the 🛍 앱스토어) · 🩺 점검.
 - A face (emoji or picture) for anyone, no recording app needed: ⚙️ 설정 → 👥 인물 tab → 🙂 얼굴 정하기; in the 👥 인물 app each person's 「✏️ 직접 고치기 · 얼굴」 (same face); or tap a face in the panel's people. 🎮 미트볼 순간 shows it for people with no expression picture.
 - 🎮 미트볼 순간 → 🪄 「🎮 순간 열기」 → 「🎭 인물끼리 대화」: characters talk among themselves — 👀 관전 (only watch, 「이어 보기」 for the next lines), 「○○ 맡기」 (speak as that character), or join as yourself.
 - ⚙️ 설정 → 🎮 순간 → 👥 단톡처럼 끼어들기: others there may join a talk (texts become a group chat).

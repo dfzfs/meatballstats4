@@ -188,7 +188,7 @@ function openMenu(list = null) {
     $('.mb4-menu').classList.add('on');
 }
 
-const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['마켓', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset], moment: ['미트볼 순간', drawMoment], faces: ['얼굴', drawFaces] };
+const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['앱스토어', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset], moment: ['미트볼 순간', drawMoment], faces: ['얼굴', drawFaces] };
 function draw(keepScroll = false) {
     try { kit.setFaces(R.engine?.reg?.has('people') ? store()?.apps?.people?.faces : null); } catch (e) { kit.setFaces(null); }
     const body = $('.mb4-body'), top = body.scrollTop;
@@ -216,16 +216,16 @@ let pageTitle = '';
 const trOn = () => { const m = cfg().tr?.mode; return m === 'free' || m === 'ai'; };
 // ── first question ──
 function drawAsk(body) {
-    body.innerHTML = `<div class="mb4-ask-h"><div class="mb4-ask-logo">😼</div><h3>어떤 롤플을 해요?</h3><p>하나만 골라 주세요. 거기 맞는 앱만 켜져요.<br>나중에 🛍 마켓에서 언제든 바꿀 수 있어요.</p></div>
+    body.innerHTML = `<div class="mb4-ask-h"><div class="mb4-ask-logo">😼</div><h3>어떤 롤플을 해요?</h3><p>하나만 골라 주세요. 거기 맞는 앱만 켜져요.<br>나중에 🛍 앱스토어에서 언제든 바꿀 수 있어요.</p></div>
         ${PRESETS.map((p) => `<button class="mb4-pick" data-preset="${p.id}"><span class="mb4-pick-ico">${p.icon}</span><span class="mb4-pick-t"><b>${p.name}</b><small>${p.desc}</small><span class="mb4-pick-apps">${p.apps.map((id) => `<i title="${esc(meta(id).name)}">${meta(id).icon}</i>`).join('')}</span></span></button>`).join('')}
-        <button class="mb4-btn ghost wide" data-preset="">직접 고를게요 (🛍 마켓에서 하나씩 받아요)</button>`;
+        <button class="mb4-btn ghost wide" data-preset="">직접 고를게요 (🛍 앱스토어에서 하나씩 켜요)</button>`;
     body.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', async () => {
         const p = PRESETS.find((x) => x.id === b.dataset.preset);
         body.querySelectorAll('[data-preset]').forEach((x) => { x.disabled = true; });
         cfg().asked = true; saveCfg();
         for (const a of BUILTIN) if (R.isOn(a.id) && !p?.apps.includes(a.id) && p) await R.setApp(a.id, false);
         for (const id of p?.apps ?? []) await R.setApp(id, true);
-        go(p ? 'home' : 'market');
+        go(p && !(R.missing?.() ?? []).length ? 'home' : 'market');   // 4.28: picked apps that must be downloaded first are offered there
     }));
 }
 
@@ -320,10 +320,10 @@ function drawHome(body) {
         ${chat ? loveNote() : ''}
         <div class="mb4-shelves" role="tablist">${SHELVES.map((sh) => `<button class="mb4-shelf${sh.id === sid ? ' on' : ''}" data-shelf="${sh.id}" role="tab"><span>${sh.icon}</span><b>${sh.name}</b><small>${nOn(all[sh.id])}</small></button>`).join('')}</div>
         ${legend(M)}
-        <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요. 아래 🛍 마켓에서 받을 수 있어요.</p>`}</div>
+        <div class="mb4-grid">${cells || `<p class="mb4-grid-none">이 탭에 받은 앱이 없어요. 아래 🛍 앱스토어에서 받을 수 있어요.</p>`}</div>
         ${cfg().tips === false ? '' : sug ? `<p class="mb4-tip mb4-sug">💡 요즘 답에 ${esc(sug.what)}가 자주 나와요. ${meta(sug.id)?.icon ?? ''} <b>${esc(meta(sug.id)?.name ?? sug.id)}</b>${iga(meta(sug.id)?.name ?? '')} 꺼져 있어요. <button class="mb4-link" data-sug-on="${esc(sug.id)}">켜기</button> · <button class="mb4-link" data-sug-no="${esc(sug.id)}">그만 보기</button></p>` : `<p class="mb4-tip">💡 ${esc(TIPS[(Math.floor(Date.now() / 3.6e6)) % TIPS.length])}</p>`}
         <div class="mb4-dockrow">
-            <button class="mb4-dockbtn" data-go="market"><span>${li('store', 16)}</span><b>마켓</b><small>${notGot ? `안 받은 앱 ${notGot}개` : '앱 받기 · 지우기'}</small></button>
+            <button class="mb4-dockbtn" data-go="market"><span>${li('store', 16)}</span><b>앱스토어</b><small>${notGot ? `안 켠 앱 ${notGot}개` : '앱 켜기 · 내려받기'}</small></button>
             <button class="mb4-dockbtn" data-go="set"><span>${li('settings', 16)}</span><b>설정</b><small>${keys ? `${every > 1 ? `${every}답마다` : '답마다'} 읽기 1번` : 'AI 호출 없음'}</small></button>
         </div>`;
     body.querySelectorAll('[data-shelf]').forEach((b) => b.addEventListener('click', (e) => { e.stopPropagation(); shelfId = b.dataset.shelf; cfg().shelf = shelfId; saveCfg(); draw(true); }));
@@ -339,7 +339,7 @@ function drawFolder(body) {
     if (!f) { go('home'); return; }
     pageTitle = `📁 ${f.name}`;
     const on = f.apps.filter((id) => R.isOn(id));
-    body.innerHTML = `${legend(M)}${on.length ? `<div class="mb4-grid">${on.map((id) => appCell(id, M)).join('')}</div>` : kit.empty('📁', '이 폴더에 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}`;
+    body.innerHTML = `${legend(M)}${on.length ? `<div class="mb4-grid">${on.map((id) => appCell(id, M)).join('')}</div>` : kit.empty('📁', '이 폴더에 받은 앱이 없어요', '🛍 앱스토어에서 받으면 여기 생겨요')}`;
     menuItems = [{ sec: `📁 ${f.name}` },
         { icon: '✏️', label: '폴더 이름 바꾸기', act: () => askName('폴더 이름', f.name, (t) => { const X = shelves(); if (HG.rename(X[sid], fid, t)) saveShelves(X); }) },
         { icon: '🗂', label: '폴더 풀기', sub: '안의 앱은 홈으로 나와요', act: () => { const X = shelves(); if (HG.dissolve(X[sid], fid)) { cfg().home = X; saveCfg(); go('home'); } } }];
@@ -445,10 +445,10 @@ function drawBag(body) {
     };
     bagMod.draw(body, ctxB);
 }
-// ── 🎮 미트볼 순간's settings (moment/index.js draws them; only when it was got from 🛍 마켓) ──
+// ── 🎮 미트볼 순간's settings (moment/index.js draws them; only when it was got from 🛍 앱스토어) ──
 // 4.27.2: they live in ⚙️ 설정 → 🎮 순간 (an old «moment» link lands there)
 function drawMoment() { go('set:moment'); }
-// 🎮 순간 tab: on/off at the top (what 🛍 마켓 used to do), then its own settings
+// 🎮 순간 tab: on/off at the top (what 🛍 앱스토어 used to do), then its own settings
 function momentCard() {
     const B = bundle.MOMENT, sep = bundle.separate(), on = !sep && bundle.wanted();
     return `${kit.card(`${B.icon} ${esc(B.name)}`, `<label class="mb4-sw"><span><b>미트볼 순간 쓰기</b><small>${esc(B.desc)}</small></span><input type="checkbox" data-moment ${on ? 'checked' : ''} ${sep ? 'disabled' : ''}><i></i></label>
@@ -569,12 +569,22 @@ function drawToday(body) {
     Promise.all([import('./report.js'), import('./panel.js')]).then(([M, Pn]) => { if (view === 'today' && box.isConnected) box.innerHTML = M.html(R.engine, (S) => Pn.gather(S, R.engine)); }).catch((e) => { console.warn('[meatball] report', e); box.innerHTML = kit.empty('⚠', '지금은 셈할 수 없어요'); });
 }
 function drawMarket(body) {
-    const item = (a, on, ext) => `<div class="mb4-item${on ? ' on' : ''}">${icon(a)}
-        <div class="mb4-item-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}${ext ? '<span class="mb4-badge">따로 깐 앱</span>' : ''}<small>${esc(a.desc ?? '')}</small></div>
-        <button class="mb4-get${on ? ' on' : ''}" data-app="${a.id}" data-on="${on ? 0 : 1}">${on ? '지우기' : '받기'}</button></div>`;
+    // 4.28: an app with `ext` lives in its own extension. Not downloaded: 「내려받기」 (SillyTavern installs it; it starts after
+    // a reload). Downloaded: switched on and off like any other app, and 🗑 takes the extension away again.
+    const item = (a, on, ext) => {
+        const far = !ext && a.ext && !R.installed?.(a.id), got = !ext && a.ext && R.fetched?.(a.ext) && !R.installed?.(a.id);
+        const btn = got ? '<button class="mb4-get on" data-reload>새로 고침</button>'
+            : far ? `<button class="mb4-get" data-fetch="${esc(a.ext)}">내려받기</button>`
+            : `<button class="mb4-get${on ? ' on' : ''}" data-app="${a.id}" data-on="${on ? 0 : 1}">${on ? '끄기' : '켜기'}</button>`;
+        const drop = !ext && a.ext && R.installed?.(a.id) ? `<button class="mb4-x" data-drop="${esc(a.ext)}" title="실리태번에서 지우기" aria-label="${esc(a.name)} 지우기">🗑</button>` : '';
+        return `<div class="mb4-item${on ? ' on' : ''}">${icon(a)}
+        <div class="mb4-item-t"><b>${esc(a.name ?? a.id)}</b>${badge(a.cost)}${ext ? '<span class="mb4-badge">따로 깐 앱</span>' : a.ext && !R.installed?.(a.id) ? '<span class="mb4-badge">내려받는 앱</span>' : ''}<small>${esc(a.desc ?? '')}${got ? ' · 받았어요. 새로 고치면 켜져요.' : ''}</small></div>${btn}${drop}</div>`;
+    };
     const ext = R.externals(), nOn = R.active().length, keys = R.engine.reg.keys().length;
-    body.innerHTML = `<div class="mb4-market-h"><b>받은 앱 ${nOn}개</b><span>${keys ? '답마다 AI 읽기 1번' : 'AI 추가 호출 없음'}</span></div>
-        <p class="mb4-lead">받은 앱만 홈에 생기고 일해요. 지우면 패널에서 사라지고 AI에 아무것도 보내지 않아요. 그 앱이 적어 둔 내용은 남아 있어서, 다시 받으면 이어져요.</p>
+    const miss = (R.missing?.() ?? []), missFolders = [...new Set(miss.map((a) => a.ext))];
+    body.innerHTML = `<div class="mb4-market-h"><b>켠 앱 ${nOn}개</b><span>${keys ? '답마다 AI 읽기 1번' : 'AI 추가 호출 없음'}</span></div>
+        <p class="mb4-lead">켠 앱만 홈에 생기고 일해요. 끄면 패널에서 사라지고 AI에 아무것도 보내지 않아요. 적어 둔 내용은 남아 있어서, 다시 켜면 이어져요.<br>「내려받는 앱」은 미트볼에 들어 있지 않아요. 내려받아야 컴퓨터에 깔려요.</p>
+        ${miss.length ? `<div class="mb4-card mb4-catch"><b>📦 켜 두었는데 아직 안 받은 앱 ${miss.length}개</b><small>${miss.map((a) => `${a.icon} ${esc(a.name)}`).join(' · ')}</small><small>4.28부터 따로 내려받는 앱이 됐어요. 적어 둔 내용은 그대로예요.</small><div class="mb4-btnrow"><button class="mb4-btn" data-fetch-all="${esc(missFolders.join(','))}">한 번에 내려받기</button></div></div>` : ''}
         <div class="mb4-legend">${badge('zero')}AI를 더 안 불러요 ${badge('low')}답마다 조금 써요 ${badge('tap')}</div>
         <h5 class="mb4-sec">🎁 꾸미기 팩 <small>AI와 상관없어요</small></h5><div class="mb4-list">${packItem()}</div>
         ${SHELVES.map((g) => `<h5 class="mb4-sec">${g.icon} ${g.name} <small>${g.hint}</small></h5><div class="mb4-list">${g.entries.flatMap((e) => e.apps).map((id) => item(meta(id), R.isOn(id), false)).join('')}</div>`).join('')}
@@ -585,9 +595,26 @@ function drawMarket(body) {
     body.querySelectorAll('[data-app]').forEach((b) => b.addEventListener('click', async () => {
         b.disabled = true;
         const why = await R.setApp(b.dataset.app, b.dataset.on === '1');
-        if (why) toast(why.startsWith('key-taken') ? '다른 앱이 이미 같은 것을 읽고 있어서 받지 못했어요.' : '앱을 받지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning');
-        else toast(b.dataset.on === '1' ? `${meta(b.dataset.app)?.icon ?? ''} ${meta(b.dataset.app)?.name ?? ''}을 받았어요. 홈에 생겼어요.` : '지웠어요. 홈에서 사라졌어요.');
+        if (why) toast(why.startsWith('key-taken') ? '다른 앱이 이미 같은 것을 읽고 있어서 켜지 못했어요.' : why === 'not-installed' ? '먼저 내려받아야 해요.' : '앱을 켜지 못했어요. 새로 고친 뒤 다시 해 보세요.', 'warning');
+        else toast(b.dataset.on === '1' ? `${meta(b.dataset.app)?.icon ?? ''} ${meta(b.dataset.app)?.name ?? ''}${iga(meta(b.dataset.app)?.name ?? '')} 켜졌어요. 홈에 생겼어요.` : '껐어요. 홈에서 사라졌어요.');
         draw(true);
+    }));
+    const fetchAll = async (folders, b) => {
+        if (b) b.disabled = true;
+        let ok = 0;
+        for (const f of folders) if (await R.fetchApp(f)) ok++;
+        if (ok) toast(`${ok}개 받았어요. 새로 고치면 켜져요.`);
+        else toast('내려받지 못했어요. 인터넷 연결을 확인하고 다시 해 보세요.', 'warning');
+        draw(true);
+    };
+    body.querySelectorAll('[data-fetch]').forEach((b) => b.addEventListener('click', () => fetchAll([b.dataset.fetch], b)));
+    body.querySelector('[data-fetch-all]')?.addEventListener('click', (e) => fetchAll(e.currentTarget.dataset.fetchAll.split(',').filter(Boolean), e.currentTarget));
+    body.querySelectorAll('[data-reload]').forEach((b) => b.addEventListener('click', () => location.reload()));
+    body.querySelectorAll('[data-drop]').forEach((b) => b.addEventListener('click', async () => {
+        const names = BUILTIN.filter((a) => a.ext === b.dataset.drop).map((a) => a.name).join(' · ');
+        if (!confirm(`「${names}」을(를) 실리태번에서 지울까요? 페이지가 새로 고쳐져요. 적어 둔 내용은 채팅에 남아요.`)) return;
+        b.disabled = true;
+        if (!(await R.dropApp(b.dataset.drop))) { toast('지우지 못했어요. 실리태번 확장 관리에서 지워 주세요.', 'warning'); b.disabled = false; }
     }));
 }
 
@@ -650,7 +677,7 @@ function mountApp(body, id) {
     };
     body.innerHTML = `<div class="mb4-app mb4-app-${esc(id)}"></div>`;
     try { def.render(body.firstElementChild, api); }
-    catch (e) { console.warn(`[meatball] ${id} render`, e); body.innerHTML = kit.empty('⚠', `${def.name ?? id} 앱에서 오류가 났어요`, '앱을 업데이트하거나 🛍 마켓에서 지워 주세요'); }
+    catch (e) { console.warn(`[meatball] ${id} render`, e); body.innerHTML = kit.empty('⚠', `${def.name ?? id} 앱에서 오류가 났어요`, '앱을 업데이트하거나 🛍 앱스토어에서 지워 주세요'); }
 }
 
 // ── one shelf entry: a single app, or several apps as inner tabs with a «한눈에» front page ──
@@ -661,9 +688,9 @@ const EDITING = new Set();   // apps whose 「✏️ 고치기」 is pressed (un
 function drawPage(body) {
     const [, eid, tabRaw] = view.split(':'), e0 = entryOf(eid);
     if (!e0) { go('home'); return; }
-    // only the apps that were got from 🛍 마켓 exist on the phone: the rest of the entry is not shown at all
+    // only the apps that were got from 🛍 앱스토어 exist on the phone: the rest of the entry is not shown at all
     const e = { ...e0, apps: e0.apps.filter((id) => R.isOn(id)) };
-    if (!e.apps.length) { body.innerHTML = `${kit.empty(e0.icon ?? meta(e0.apps[0])?.icon ?? '📦', '아직 받은 앱이 없어요', '🛍 마켓에서 받으면 여기 생겨요')}<button class="mb4-btn wide" data-go="market">🛍 마켓 열기</button>`; return; }
+    if (!e.apps.length) { body.innerHTML = `${kit.empty(e0.icon ?? meta(e0.apps[0])?.icon ?? '📦', '아직 받은 앱이 없어요', '🛍 앱스토어에서 받으면 여기 생겨요')}<button class="mb4-btn wide" data-go="market">🛍 앱스토어 열기</button>`; return; }
     const multi = e.apps.length > 1;
     const tab = multi ? (e.apps.includes(tabRaw) ? tabRaw : e.front ? 'all' : e.apps[0]) : e.apps[0];
     // a page of several apps that is not a «한눈에» page: no tab row — the first app fills the page, the rest are in ⋯
@@ -693,7 +720,7 @@ function appMenu(id) {
             { icon: muted ? '👁' : '🙈', label: muted ? 'AI에게 다시 보내기' : 'AI에게 가리기', sub: muted ? '지금은 가려 둬서 AI에게 안 가요' : '기록은 계속하고, AI에게만 안 보내요', act: () => { appSet(id).mute = !muted; saveCfg(); E.touch(); E.refresh(); R.redrawFrame(); toast(muted ? `「${name}」을(를) 다시 AI에게 보내요.` : `「${name}」은(는) 이제 AI에게 안 보내요. 기록은 계속해요.`); draw(true); } },
             { icon: '📄', label: 'AI에게 가는 글 보기', sub: muted ? '가려 둠 · 안 가요' : E.paused() ? '멈춤 중 · 안 가요' : n ? `지금 ${n}줄 가요` : '지금은 보낼 게 없어요', act: () => showNote(id) },
         ] : [{ icon: '🍃', label: 'AI에게 보내는 글이 없는 앱이에요', disabled: true }]),
-        { icon: '🗑', label: `「${name}」 지우기`, sub: '🛍 마켓에서 다시 받을 수 있어요', act: async () => { await R.setApp(id, false); draw(true); } }];
+        { icon: '🗑', label: `「${name}」 끄기`, sub: '🛍 앱스토어에서 다시 켤 수 있어요', act: async () => { await R.setApp(id, false); draw(true); } }];
 }
 // 📄 exactly what this app adds to the next prompt, as it will be sent
 function showNote(id) {

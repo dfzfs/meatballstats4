@@ -288,7 +288,7 @@ test('panel: ⋯ lists what is not on the foot row, and the 🪄 menu keeps a si
     assert.equal(d.getElementById('mb4-report-launch'), null, 'no second entry of ours in the 🪄 menu');
     click(d.querySelector('#mb4-panel [data-act="more"]'));
     const rows = [...d.querySelectorAll('#mb4-pmenu button')];
-    assert.deepEqual(rows.map((b) => b.textContent), ['순간 열기', '지난 대화', '오늘 현황', '마켓', '전체 멈춤', '패널 숨기기']);
+    assert.deepEqual(rows.map((b) => b.textContent), ['순간 열기', '지난 대화', '오늘 현황', '앱스토어', '전체 멈춤', '패널 숨기기']);
     let pressed = 0, asked = '';
     d.getElementById('mbm-past').addEventListener('click', () => { pressed++; });
     d.addEventListener('mb4:open', (e) => { asked = e.detail.view; }, { once: true });

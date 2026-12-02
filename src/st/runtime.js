@@ -341,7 +341,38 @@ export const listenerCount = () => (listening ? wiring().length : 0);
 // ── apps ──
 const appCfg = (id) => ((cfg().apps ??= {})[id] ??= {});
 export const isOn = (id) => (EXT.has(id) ? appCfg(id).on !== false : appCfg(id).on === true);
-export const externals = () => [...EXT.values()];
+// apps from outside that are not one of Meatball's own (a moved app that was downloaded is listed with Meatball's own)
+export const externals = () => [...EXT.values()].filter((d) => !BUILTIN.some((a) => a.id === d.id));
+// ── 4.28 앱스토어: apps that moved out of Meatball into their own extensions (meatball4-*) ──
+// `ext` in the catalog names the extension folder (= its repository on GitHub). Downloading it is SillyTavern's own
+// «install extension»; it starts on the next page load. Removing it is SillyTavern's «delete extension» (reloads).
+export const REPO_BASE = 'https://github.com/dfzfs/';
+export const extOf = (id) => BUILTIN.find((a) => a.id === id)?.ext ?? '';
+export const installed = (id) => EXT.has(id);
+// downloaded but not running yet (the page has not been reloaded since): kept for this page only
+const FETCHED = new Set();
+export const fetched = (folder) => FETCHED.has(folder);
+// moved apps that are switched on but not downloaded: what the 앱스토어 offers to fetch in one go
+export const missing = () => BUILTIN.filter((a) => a.ext && appCfg(a.id).on === true && !EXT.has(a.id) && !FETCHED.has(a.ext));
+async function stExt() { try { return await import('/scripts/extensions.js'); } catch (e) { return null; } }
+// -> true when SillyTavern installed it (the app starts after a reload)
+export async function fetchApp(folder) {
+    const M = await stExt();
+    if (!M?.installExtension || !folder) return false;
+    let ok = false;
+    try { ok = await M.installExtension(`${REPO_BASE}${folder}`, false); } catch (e) { console.warn('[meatball] install', folder, e); ok = false; }
+    if (ok) { FETCHED.add(folder); for (const a of BUILTIN) if (a.ext === folder) appCfg(a.id).on = true; saveCfg(); }
+    return !!ok;
+}
+// SillyTavern deletes the folder and reloads the page. The app's records stay in the chats (a later download picks them up).
+export async function dropApp(folder) {
+    const M = await stExt();
+    if (!M?.deleteExtension || !folder) return false;
+    for (const a of BUILTIN) if (a.ext === folder) appCfg(a.id).on = false;
+    saveCfg();
+    await M.deleteExtension(folder);
+    return true;
+}
 export const active = () => engine.reg.list();
 export const loadedBuiltins = () => [...MODS.keys()];
 export const queueState = () => ({ fails: Q.fails, waitMs: Math.max(0, Q.notBefore - Date.now()), lastMinute: Q.calls.length });
@@ -368,7 +399,9 @@ function unplug(id) {
     engine.remove(id);
 }
 async function loadBuiltin(id) {
-    if (!BUILTIN.some((a) => a.id === id)) return null;
+    const a = BUILTIN.find((x) => x.id === id);
+    if (!a) return null;
+    if (a.ext) return EXT.get(id) ?? null;   // 4.28: its code comes with its own extension (meatball4-*), when downloaded
     if (!MODS.has(id)) MODS.set(id, (await import(`../apps/${id}.js`)).default);   // the only place a built-in app's code is fetched
     return MODS.get(id);
 }
@@ -378,7 +411,7 @@ export async function setApp(id, on) {
     let why = '';
     if (on && !engine.reg.has(id)) {
         const def = EXT.get(id) ?? await loadBuiltin(id).catch((e) => { console.warn(`[meatball] could not load ${id}`, e); return null; });
-        why = def ? plug(def) : 'load-failed';
+        why = def ? plug(def) : extOf(id) ? 'not-installed' : 'load-failed';
     } else if (!on) unplug(id);
     settle();
     return why;
@@ -410,7 +443,7 @@ export const WHY_KO = {
 function accept(def) {
     const why = checkDef(def);
     if (why) { console.warn(`[meatball] outside app refused (${why})`, def?.id); if (WHY_KO[why]) toast(`${def?.name ?? def?.id}: ${WHY_KO[why]}`, 'warning'); return; }
-    if (EXT.has(def.id) || BUILTIN.some((a) => a.id === def.id)) { console.warn('[meatball] outside app refused (id-taken)', def.id); return; }
+    if (EXT.has(def.id) || BUILTIN.some((a) => a.id === def.id && !a.ext)) { console.warn('[meatball] outside app refused (id-taken)', def.id); return; }
     EXT.set(def.id, def);
     if (isOn(def.id)) { const w = plug(def); if (w.startsWith('key-taken')) toast(`${def.name ?? def.id}: 다른 앱이 이미 같은 것을 읽고 있어서 켜지 못했어요.`, 'warning'); }
     settle();

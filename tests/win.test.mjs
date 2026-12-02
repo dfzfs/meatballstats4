@@ -55,10 +55,10 @@ test('mini window: not a dialog — the chat stays usable; one at a time; outsid
     assert.match(css, /#mb4-win\.mb4-in-drawer \{[^}]*position: absolute; inset: 0/);
 });
 
-test('mini window: everything the phone held is still reachable (앱 · 마켓 · 설정 · 번역 · 가방 · 오늘 현황 · each app · 처음 질문)', async () => {
+test('mini window: everything the phone held is still reachable (앱 · 앱스토어 · 설정 · 번역 · 가방 · 오늘 현황 · each app · 처음 질문)', async () => {
     const { d } = stage(); const { R, t } = await world();
     const win = await W();
-    for (const [view, re] of [['home', /마켓/], ['market', /받은 앱 5개/], ['set:ai', /답을 읽는 AI/], ['tr', /번역/], ['bag', /우산/], ['app:wallet', /1,200|용돈/], ['app:record', /./], ['app:scene', /골목 빵집/], ['ask', /어떤 롤플을 해요/]]) {
+    for (const [view, re] of [['home', /앱스토어/], ['market', /켠 앱 5개/], ['set:ai', /답을 읽는 AI/], ['tr', /번역/], ['bag', /우산/], ['app:wallet', /1,200|용돈/], ['app:record', /./], ['app:scene', /골목 빵집/], ['ask', /어떤 롤플을 해요/]]) {
         await win.open(R, view); await wait();
         const body = d.querySelector('#mb4-win .mb4-body');
         assert.equal(body.textContent.includes('화면을 그리지 못했어요'), false, `${view} draws`);

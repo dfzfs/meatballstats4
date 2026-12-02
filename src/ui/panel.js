@@ -279,7 +279,7 @@ function moreMenu(anchor) {
     const rows = [
         ...[['mbm-launch', 'gamepad-2'], ['mbm-past', 'history'], ['mbm-must', 'megaphone']].map(([id, ico]) => { const t = theirs(id); return t ? { ico, label: t.label.replace(/^\p{Extended_Pictographic}️?\s*/u, ''), press: id } : null; }).filter(Boolean),
         ...(layoutNow() === 'corner' ? [{ ico: 'book-open', label: '기록', view: E?.reg?.has('record') ? 'app:record' : 'today' }, { ico: 'palette', label: '화면 꾸미기', view: 'pset' }, { ico: 'settings', label: '설정', view: 'set' }] : []),
-        { ico: 'clipboard-list', label: '오늘 현황', view: 'today' }, { ico: 'store', label: '마켓', view: 'market' },
+        { ico: 'clipboard-list', label: '오늘 현황', view: 'today' }, { ico: 'store', label: '앱스토어', view: 'market' },
         { ico: E?.paused?.() ? 'play' : 'pause', label: cfg().paused ? '멈춤 풀기' : '전체 멈춤', act: 'pause' },
         { ico: 'eye-off', label: '패널 숨기기', act: 'hide' },
     ];
