@@ -762,14 +762,14 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 #mb4-win .mb4-dkchip .mb4-icobtn { width: 22px; height: 22px; }
 
 /* 4.27 🙂 얼굴 */
-.mb4-pf > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
-.mb4-pf > summary::-webkit-details-marker { display: none; }
-.mb4-pf > summary small { margin-left: auto; color: var(--sub, var(--mb-sub)); }
-.mb4-pf-face { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; font-size: 22px; flex: none; background: var(--mb-fill); }
-.mb4-pf-face img { width: 100%; height: 100%; object-fit: cover; }
-.mb4-pf[open] > summary { margin-bottom: 8px; }
-.mb4-pf .mb4-chips { gap: 4px; margin-bottom: 6px; } .mb4-pf .mb4-opt { min-width: 34px; padding: 3px 5px; font-size: 18px; line-height: 1.2; }
-.mb4-pf .mb4-btnrow { margin-top: 6px; }
+.mb4-fc > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
+.mb4-fc > summary::-webkit-details-marker { display: none; }
+.mb4-fc > summary small { margin-left: auto; color: var(--sub, var(--mb-sub)); }
+.mb4-fc-face { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; overflow: hidden; font-size: 22px; flex: none; background: var(--mb-fill); }
+.mb4-fc-face img { width: 100%; height: 100%; object-fit: cover; }
+.mb4-fc[open] > summary { margin-bottom: 8px; }
+.mb4-fc .mb4-chips { gap: 4px; margin-bottom: 6px; } .mb4-fc .mb4-opt { min-width: 34px; padding: 3px 5px; font-size: 18px; line-height: 1.2; }
+.mb4-fc .mb4-btnrow { margin-top: 6px; }
 
 .mb4-face { overflow: hidden; } .mb4-face-img { width: 100%; height: 100%; object-fit: cover; display: block; }
 /* 4.27.1 설정 탭 */
@@ -778,3 +778,10 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-settabs .mb4-chipbtn.on { background: var(--mb-ink); color: var(--mb-surface); }
 .mb4-pfchip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px 2px 2px; cursor: pointer; }
 .mb4-pfchip .mb4-face { width: 24px !important; height: 24px !important; font-size: 14px !important; }
+
+/* 4.27.3: a row never squeezes its words into a column — the buttons drop to a second line instead */
+.mb4-row { flex-wrap: wrap; row-gap: 6px; }
+.mb4-row > .mb4-row-v { min-width: min(7em, 100%); }
+.mb4-row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.mb4-row-btns .mb4-btn { white-space: nowrap; }
+.mb4-fc > summary b { min-width: 0; overflow-wrap: anywhere; }

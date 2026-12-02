@@ -486,7 +486,7 @@ function drawFaces(body) {
     const big = (n) => { const p = PF.get(n); return p?.img ? `<img src="${esc(p.img)}" alt="" width="36" height="36">` : esc(p?.e || kit.face(n)); };
     const row = (n) => {
         const p = PF.get(n), open = n === faceOpen;
-        return `<details class="mb4-card mb4-pf" data-pf="${esc(n)}" ${open ? 'open' : ''}><summary><span class="mb4-pf-face">${big(n)}</span><b>${esc(n)}</b><small>${p?.img ? '그림' : p?.e ? '이모지' : '아직 안 정함'}</small></summary>
+        return `<details class="mb4-card mb4-fc" data-pf="${esc(n)}" ${open ? 'open' : ''}><summary><span class="mb4-fc-face">${big(n)}</span><b>${esc(n)}</b><small>${p?.img ? '그림' : p?.e ? '이모지' : '아직 안 정함'}</small></summary>
             <div class="mb4-chips">${kit.FACE_PICKS.map((e) => `<button class="mb4-opt${p?.e === e ? ' on' : ''}" data-pfe="${esc(e)}" aria-label="${esc(e)}">${e}</button>`).join('')}</div>
             <div class="mb4-btnrow"><input class="mb4-input mb4-short" data-pfin maxlength="8" placeholder="다른 이모지" aria-label="${esc(n)} 이모지 직접 넣기"><button class="mb4-btn ghost sm" data-pfset>넣기</button></div>
             <div class="mb4-btnrow"><label class="mb4-btn ghost sm">${li('upload', 12)} 그림 올리기<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-pfup hidden></label>${p?.img ? '<button class="mb4-btn ghost sm" data-pfnoimg>그림 지우기</button>' : ''}${p?.e ? '<button class="mb4-btn ghost sm" data-pfnoe>이모지 지우기</button>' : ''}</div>
