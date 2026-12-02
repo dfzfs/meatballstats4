@@ -76,3 +76,10 @@ test('the picker: two characters, «관전», then a watching card with one «�
     send.click();
     assert.deepEqual(said, ['', 'say']);
 });
+
+test('a person\'s own assets come before the 🙂 얼굴 picture, in 미트볼 순간 and in the panel', () => {
+    const mo = read('src/moment.js'), panel = readFileSync(new URL('../../src/ui/panel.js', import.meta.url), 'utf8');
+    assert.match(mo, /return sprites\.pick\(n, mood \|\| 'neutral', seed, undefined, many \|\| !!p\) \|\| p\?\.img \|\| avatarOf\(n, many \|\| !!p\);/);
+    assert.match(mo, /sprites\.pick\(c\.name1, mood \|\| 'neutral', 0\) \|\| pface\(c\.name1\)\?\.img/);
+    assert.match(panel, /src = faceSrc\(name\) \|\| p\?\.img/);
+});

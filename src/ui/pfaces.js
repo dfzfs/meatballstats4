@@ -1,6 +1,6 @@
 // 🙂 얼굴 (4.27): an emoji or a small picture per person, kept per character card in the extension's settings.
-// Needs no recording app: set here, shown everywhere a face is drawn (the panel's people, every app's person rows,
-// 🎮 미트볼 순간's cards when that person has no expression picture). Pictures are made small in the browser
+// Needs no recording app: set here, shown everywhere a face is drawn (every app's person rows; the panel's people and
+// 🎮 미트볼 순간's cards only when that person has no asset — an expression picture or the card's own picture comes first). Pictures are made small in the browser
 // (96px webp) and kept as data: addresses; nothing is uploaded anywhere. No model call, ever.
 import * as HOST from '../st/host.js';
 import { setProfileFace, setProfilePic } from './kit.js';

@@ -96,7 +96,7 @@ function theme(r = document.documentElement) {
     for (const [k] of THEMES) r.classList.toggle(`mb4-th-${k}`, k === t && k !== 'clean');
     if (t !== 'clean' && !document.getElementById('mb4-theme-css')) {
         const l = Object.assign(document.createElement('link'), { id: 'mb4-theme-css', rel: 'stylesheet' });
-        try { l.href = new URL('../../theme.css?v=4.27.3', import.meta.url).href; } catch (e) { return; }
+        try { l.href = new URL('../../theme.css?v=4.27.4', import.meta.url).href; } catch (e) { return; }
         document.head.append(l);
     }
 }

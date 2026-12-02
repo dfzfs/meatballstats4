@@ -233,19 +233,20 @@ function avatarOf(who, strict = false) {
 // card's folder has one, else the card's own picture), and the person's own face when there is a picture of it.
 // The person's own picture: an expression picture under their name in the card's folder, else their persona picture.
 function myFace(mood = 'neutral') {
-    const c = ctx(), mine = pface(c.name1)?.img, pic = mine || sprites.pick(c.name1, mood || 'neutral', 0);
+    const c = ctx(), pic = sprites.pick(c.name1, mood || 'neutral', 0) || pface(c.name1)?.img;
     if (pic) return pic;
     // the picture tags in the page are lazy-loaded placeholders, so build the address from the selected persona's file name
     try { const id = document.querySelector('#user_avatar_block .avatar-container.selected')?.dataset?.avatarId; return id ? c.getThumbnailUrl('persona', id) : ''; } catch (e) { return ''; }
 }
 // Several people: each face is looked up by that person's own name only (never someone else's picture); one person: as before.
-// 0.20 미트볼 4's 🙂 얼굴: a picture set there for this person comes first; someone with a face set there never borrows the
+// 0.20 미트볼 4's 🙂 얼굴 (0.21: after the person's own assets); someone with a face set there never borrows the
 // card's own picture (the card's character is someone else) — with no picture at all, the card shows that emoji.
 export const pface = (who) => { try { const p = globalThis.Meatball?.face?.(who); return p && typeof p === 'object' ? p : null; } catch (e) { return null; } };
 function faceFor(a, who, mood, seed) {
     const many = (a.cast?.length ?? 0) > 1, n = who || a.who, p = pface(n);
-    if (p?.img) return p.img;
-    return sprites.pick(n, mood || 'neutral', seed, undefined, many) || avatarOf(n, many || !!p?.e);
+    // 0.21: an expression picture (asset) made for this person always comes first; the 🙂 얼굴 picture only stands in
+    // where there is none, and someone with a 🙂 얼굴 never borrows the card's own pictures
+    return sprites.pick(n, mood || 'neutral', seed, undefined, many || !!p) || p?.img || avatarOf(n, many || !!p);
 }
 const view = () => {
     const a = S.active;

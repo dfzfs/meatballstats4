@@ -160,10 +160,10 @@ export default {
         const C = api.env.cast, rost = C?.on ? C.names() : null, everyone = rost ? [...new Set([...rost, ...C.known()])] : [];
         const lockRow = rost
             ? `<section class="mb4-card mb4-roster" data-roster><h5 class="mb4-card-h">${li('pin', 13)} 고정 명단 <small>${rost.length}명만 기록해요</small></h5>
-                <div class="mb4-rost">${everyone.map((n) => { const on = api.env.onRoster(n); return `<label class="mb4-rost-i${on ? '' : ' off'}"><input type="checkbox" data-act="rost" data-v="${esc(n)}" ${on ? 'checked' : ''}><span>${esc(n)}</span>${on ? '' : '<small>숨김</small>'}</label>`; }).join('') || '<small>아직 아무도 없어요</small>'}</div>
+                <div class="mb4-rost">${everyone.filter((n) => api.env.onRoster(n)).map((n) => `<label class="mb4-rost-i"><input type="checkbox" data-act="rost" data-v="${esc(n)}" checked><span>${esc(n)}</span></label>`).join('') || '<small>아직 아무도 없어요</small>'}</div>
                 ${rost.length > 3 ? `<div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="rmain" title="지금 장면에 있는 사람과 최근에 본 사람 순으로 3명만 남기고 나머지는 숨겨요. 숨긴 사람은 다시 체크하면 적어 둔 게 돌아와요.">주요 인물 3명만 남기기</button></div>` : ''}
                 <div class="mb4-btnrow"><input class="mb4-input" data-f="rname" maxlength="40" placeholder="이름 더하기 (예: 미루)" aria-label="명단에 더할 이름"><button class="mb4-btn ghost" data-act="radd">더하기</button></div>
-                <p class="mb4-hint">체크한 사람만 읽고 · 적고 · 보여 줘요. 새 이름은 저절로 늘지 않아요. 체크를 풀면 숨기기만 해서, 다시 체크하면 적어 둔 게 그대로 돌아와요. <button class="mb4-linkbtn" data-act="rostoff">끄기 (새 이름 자동 추가)</button></p></section>`
+                <p class="mb4-hint">체크한 사람만 읽고 · 적고 · 보여 줘요. 새 이름은 저절로 늘지 않아요. 체크를 풀면 맨 아래 「📦 안 쓰는 이름」으로 가요. 지워지지 않아서, 거기서 되돌리면 적어 둔 게 그대로 돌아와요. <button class="mb4-linkbtn" data-act="rostoff">끄기 (새 이름 자동 추가)</button></p></section>`
             : `<section class="mb4-card mb4-roster" data-roster><label class="mb4-sw"><span><b>고정 명단</b><small>꺼져 있어요: 이야기에 나온 이름이 전부 저절로 늘어요. 켜면 고른 사람만 기록해요.</small></span><input type="checkbox" data-act="roston"><i></i></label></section>`;
         el.innerHTML = lockRow + mine + (Object.keys(S.list).length > 6 || q ? `<input class="mb4-input" data-act="q" placeholder="🔍 이름 · 소개로 찾기" value="${esc(st._q ?? '')}" style="margin-bottom:8px">` : '') + (merge.length ? card('🔀 같은 사람인가요?', merge.slice(0, 4).map(([a, b]) => `<div class="mb4-row"><span class="mb4-row-v">${esc(a)} · ${esc(b)}</span><button class="mb4-btn ghost sm" data-act="merge" data-v="${esc(`${b}|${a}`)}">하나로</button></div>`).join(''), 'warn') : '')
             + (L.length ? listOf(L.map((p) => [p.name, card('', `
@@ -187,15 +187,23 @@ export default {
                 <div class="mb4-btnrow"><input class="mb4-input" data-pf="callto" data-n="${esc(p.name)}" maxlength="40" placeholder="누구를"><input class="mb4-input" data-pf="callas" data-n="${esc(p.name)}" maxlength="40" placeholder="뭐라고 부르나"></div>
                 <div class="mb4-btnrow"><button class="mb4-btn" data-act="pfix" data-v="${esc(p.name)}">고치기</button><button class="mb4-btn ghost" data-act="hide" data-v="${esc(p.name)}">🗑 지우기</button><button class="mb4-btn ghost" data-act="gone" data-v="${esc(p.name)}">${p.gone ? '↩ 돌아왔어요' : '👋 이야기에서 떠남'}</button></div>
             </details>`)])) : empty('👥', '아직 만난 사람이 없어요', '명단에 있는 사람이 이야기에 나오면 여기 생겨요'))
-            // 4.27.2: a deleted person can still get a face (no recording comes back with it); 「목록 비우기」 forgets the list at once
-            + ((() => { const gone = Object.keys(st.hide ?? {}).filter((n) => !st.hideQuiet?.[n]); return gone.length ? card('🗑 지운 사람', `${gone.map((n) => `<div class="mb4-row"><span class="mb4-face">${faceIn(n)}</span><span class="mb4-row-v">${esc(n)}</span><span class="mb4-row-btns"><button class="mb4-btn ghost sm" data-go="faces" data-fname="${esc(n)}" title="기록은 되살리지 않고 얼굴만 정해요">🙂 얼굴만</button><button class="mb4-btn ghost sm" data-act="unhide" data-v="${esc(n)}">↩ 되살리기</button></span></div>`).join('')}
-                <div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="hideclear">🧹 이 목록 한번에 비우기</button></div>${hint('「얼굴만」은 기록을 되살리지 않고 이모지 · 그림만 정해요. 「되살리기」는 기록도 다시 해요. 이야기에 다시 나오면 저절로 돌아와요. 「비우기」는 이 목록에서만 치워요 (지운 건 그대로 지워진 채예요).')}`) : ''; })())
             + card('＋ 사람 더하기', `<div class="mb4-btnrow"><input class="mb4-input" data-f="nname" maxlength="40" placeholder="이름"><input class="mb4-input" data-f="nabout" maxlength="100" placeholder="어떤 사람"><button class="mb4-btn ghost" data-act="padd">넣기</button></div>`)
             + card('🔀 이름 합치기', `${Object.keys(st.alias).length ? Object.entries(st.alias).map(([k, v]) => `<div class="mb4-row"><span class="mb4-row-v">${esc(k)} → ${esc(v)}</span><button class="mb4-x" data-act="unalias" data-v="${esc(k)}" aria-label="풀기">✕</button></div>`).join('') : ''}
                 <div class="mb4-btnrow"><input class="mb4-input" data-f="from" maxlength="40" placeholder="다른 이름 (예: 별명)"><input class="mb4-input" data-f="to" maxlength="40" placeholder="원래 이름"><button class="mb4-btn ghost" data-act="alias">합치기</button></div>`)
+            // 4.27.4 📦 안 쓰는 이름: everyone who is only in the records now — off the 고정 명단, or deleted — in ONE folded box at the bottom
+            + ((() => {
+                const offR = rost ? everyone.filter((n) => !api.env.onRoster(n)) : [], del = Object.keys(st.hide ?? {}).filter((n) => !st.hideQuiet?.[n] && !offR.includes(n));
+                if (!offR.length && !del.length) return '';
+                const item = (n, back, tag) => `<span class="mb4-idle-i"><span class="mb4-face">${faceIn(n)}</span><span class="mb4-idle-n">${esc(n)}${tag ? `<small>${tag}</small>` : ''}</span><button class="mb4-idle-b" data-go="faces" data-fname="${esc(n)}" title="${esc(n)}: 기록은 그대로 두고 얼굴만 정하기" aria-label="${esc(n)} 얼굴만 정하기">🙂</button><button class="mb4-idle-b" ${back} title="${esc(n)}: 다시 기록하기" aria-label="${esc(n)} 다시 기록하기">↩</button></span>`;
+                return `<details class="mb4-card mb4-idle" data-idle ${st._idle ? 'open' : ''}><summary>📦 안 쓰는 이름 <b>${offR.length + del.length}</b><small>기록만 남아 있어요</small></summary>
+                    <div class="mb4-idle-list">${offR.map((n) => item(n, `data-act="rback" data-v="${esc(n)}"`, '')).join('')}${del.map((n) => item(n, `data-act="unhide" data-v="${esc(n)}"`, '지움')).join('')}</div>
+                    ${hint('🙂 기록은 그대로 두고 얼굴만 정해요 · ↩ 다시 기록해요 (적어 둔 게 돌아와요)')}
+                    ${del.length ? '<div class="mb4-btnrow"><button class="mb4-btn ghost sm" data-act="hideclear">🧹 「지움」 이름 치우기</button></div>' : ''}</details>`;
+            })())
             + hint('소개는 AI 답에서 읽어 와요. 대소문자 · 조사 · 「간호사 벨」=「벨」처럼 같은 사람은 저절로 합쳐요. 한 글자만 다른 이름은 위에서 물어봐요.');
         const save = () => { api.save(); api.redraw(); };
         el.querySelector('[data-myface]')?.addEventListener('toggle', (e) => { st._myface = e.currentTarget.open; });
+        el.querySelector('[data-idle]')?.addEventListener('toggle', (e) => { st._idle = e.currentTarget.open; });
         const setFace = (n, e) => { if (!n) return; delete st.faces[n]; if (!PF.set(n, { e: e || '' })) api.toast('글자 말고 이모지를 넣어 주세요.'); save(); };
         acts(el, {
             face: (v) => { const i = v.lastIndexOf('|'); setFace(v.slice(0, i), v.slice(i + 1)); },
@@ -221,6 +229,7 @@ export default {
             gone: (n) => { if (S.list[n]?.gone) api.fix('npc', `${n}=${S.list[n].about || 'back in the story'}`); else api.fix('gone', `${n}=left the story for good`); },
             rost: (n, b) => { const cur = C.names(); C.set(b.checked ? [...cur, n] : cur.filter((x) => x !== n && resolve([x], n) == null)); api.toast(b.checked ? `${n}: 명단에 넣었어요. 적어 둔 게 돌아와요.` : `${n}: 숨겼어요. 지워지지 않고, 다시 체크하면 돌아와요.`); api.redraw(); },
             // 4.25 a roster made before the three-person start (everyone the story had named): keep the main ones only
+            rback: (n) => { C.set([...C.names(), n]); api.toast(`${n}: 명단에 넣었어요. 적어 둔 게 돌아와요.`); api.save(); api.redraw(); },
             rmain: () => {
                 const cur = C.names(), char = String(api.env.char ?? '').trim();
                 const rank = [char, ...here, ...L.map((p) => p.name)].filter(Boolean);

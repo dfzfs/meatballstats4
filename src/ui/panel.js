@@ -84,10 +84,10 @@ function faceSrc(name) {
     return isCard ? faces.plain || faces.avatar || '' : '';
 }
 const letter = (name) => [...String(name ?? '?').trim()][0] ?? '?';
-// 4.27 🙂 얼굴: a picture set for the person comes first; with no picture at all, the emoji set for them before the letter
+// 4.27 🙂 얼굴: their asset, else the picture set for them; with no picture at all, the emoji set for them before the letter
 const pf = (name) => { try { return PF.get(name); } catch (e) { return null; } };
 const face = (name, px, tap = false) => {
-    const p = pf(name), src = p?.img || faceSrc(name);
+    const p = pf(name), src = faceSrc(name) || p?.img;   // 4.27.4: an asset made for them first, the 🙂 얼굴 picture where there is none
     const inner = src ? picTag(src, px, p?.e || letter(name)) : p?.e ? `<span class="mb4-ava-emo" style="font-size:${Math.round(px * 0.7)}px">${esc(p.e)}</span>` : esc(letter(name));
     return tap ? `<button class="mb4-ava mb4-ava-btn" style="--s:${px}px" data-view="faces" data-fname="${esc(name)}" title="${esc(name)} 얼굴 정하기" aria-label="${esc(name)} 얼굴 정하기">${inner}</button>` : `<span class="mb4-ava" style="--s:${px}px">${inner}</span>`;
 };

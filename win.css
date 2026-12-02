@@ -785,3 +785,14 @@ textarea.mb4-input { resize: vertical; min-height: 44px; }
 .mb4-row-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .mb4-row-btns .mb4-btn { white-space: nowrap; }
 .mb4-fc > summary b { min-width: 0; overflow-wrap: anywhere; }
+
+/* 4.27.4 📦 안 쓰는 이름: one folded box, small two-per-line items */
+.mb4-idle > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.mb4-idle > summary::-webkit-details-marker { display: none; }
+.mb4-idle > summary small { margin-left: auto; color: var(--mb-sub); font-weight: 400; }
+.mb4-idle-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 4px 8px; margin: 8px 0 4px; }
+.mb4-idle-i { display: flex; align-items: center; gap: 5px; min-width: 0; padding: 2px 0; }
+.mb4-idle-i .mb4-face { width: 22px !important; height: 22px !important; font-size: 12px !important; border-width: 1px !important; }
+.mb4-idle-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.mb4-idle-n small { margin-left: 3px; color: var(--mb-sub); font-size: 10.5px; }
+.mb4-idle-b { flex: none; width: 24px; height: 24px; padding: 0; border: 1px solid var(--mb-line) !important; border-radius: 50%; background: var(--mb-surface); font-size: 12px; line-height: 1; cursor: pointer; color: var(--mb-ink); }

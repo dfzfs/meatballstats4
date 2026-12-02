@@ -92,10 +92,13 @@ test('roster: the 인물 window — a checklist of everyone known (hidden ones t
     const draw = async () => { const api = await apiFor(t.E, 'people', { draw: () => {} }); (await import(src('apps/people.js'))).default.render(el, api); };
     await draw();
     const boxes = [...el.querySelectorAll('[data-roster] input[data-act="rost"]')];
-    assert.deepEqual(boxes.map((b) => [b.dataset.v, b.checked]), [['도윤', true], ['미루', true], ['보람', false]]);
-    assert.ok(el.querySelector('.mb4-rost-i.off small').textContent.includes('숨김'));
+    // 4.27.4: the 명단 shows only who is tracked; the rest wait in ONE folded box at the bottom (📦 안 쓰는 이름)
+    assert.deepEqual(boxes.map((b) => [b.dataset.v, b.checked]), [['도윤', true], ['미루', true]]);
+    const idle = el.querySelector('[data-idle]');
+    assert.ok(idle && !idle.open, 'folded'); assert.match(idle.textContent, /보람/);
+    assert.ok(idle.querySelector('[data-go="faces"][data-fname="보람"]'), '🙂 face only');
     assert.equal(el.textContent.includes('옆 학교'), false);
-    const b = boxes[2]; b.checked = true; b.dispatchEvent(new window.Event('change', { bubbles: true }));
+    click(idle.querySelector('[data-act="rback"][data-v="보람"]'));
     assert.deepEqual(t.E.roster(), ['도윤', '미루', '보람']);
     await draw();
     el.querySelector('[data-f="rname"]').value = '골목 고양이';
