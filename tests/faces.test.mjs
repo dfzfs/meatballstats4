@@ -26,7 +26,7 @@ test('👥 인물: tapping an emoji saves it for that person and for me', async 
     await draw();
     [...el.querySelectorAll('[data-act="face"]')].find((b) => b.dataset.v === '미루|🦊').click();
     [...el.querySelectorAll('[data-act="face"]')].find((b) => b.dataset.v === '보리|🐰').click();
-    assert.deepEqual(t.E.envOf('people').store.faces, { 미루: '🦊', 보리: '🐰' });
+    assert.deepEqual(t.cfg.pfaces['c:test'], { 미루: { e: '🦊' }, 보리: { e: '🐰' } });   // 4.27.1: one book per card
     assert.equal(kit.face('미루'), '🦊');
     kit.setFaces({});
 });

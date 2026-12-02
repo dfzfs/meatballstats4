@@ -21,9 +21,10 @@ const ABOUT = `Meatball 4 facts (answer questions from these; never invent featu
 - 📒 기록 shows what was read for each reply; a wrong reply can be read again there, and hand corrections can be undone there.
 - 📦 이어 가기 on the home screen carries over records from Meatball generations 1-3; 📖 한 번에 읽기 reads a long chat from the start, three replies per call.
 - Every app screen has its own ✏️ 직접 고치기 for hand edits.
-- Status screen in another language than the story (e.g. a Japanese story, Korean screen): ⚙️ 설정 → 답을 읽는 AI → 📝 상태창에 적을 말. The reader then writes in that language in its ONE call; no translation call. 「이름도 이 말로」 moves names too. Older records stay as they were until they change.
+- Status screen in another language than the story (e.g. a Japanese story, Korean screen): ⚙️ 설정 → 🤖 읽는 AI tab → 📝 상태창에 적을 말. The reader then writes in that language in its ONE call; no translation call. 「이름도 이 말로」 moves names too. Older records stay as they were until they change.
 - 🌐 화면 번역 is the other way: 무료 uses SillyTavern's own translator (no AI call); 제대로 (AI) is one more call, but only for new words (kept in a per-chat dictionary, sent in batches).
-- A face (emoji or picture) for anyone, no recording app needed: ⚙️ 설정 → 🙂 인물 얼굴, or tap a face in the panel's people. 🎮 미트볼 순간 shows it for people with no expression picture.
+- ⚙️ 설정 has tabs: ⏯ 기본 (멈춤 · 요약 확장 · 백업) · 🎨 화면 (패널 · 글꼴 · 아이콘 · 화면 꾸미기 · 마스코트) · 👥 인물 (고정 명단 · 얼굴) · 🤖 읽는 AI (연결 · 기록 언어 · 간격 · 쪽지 · 토큰) · 🌐 번역 · 🧰 그 밖 (미트볼 순간 설정 · 점검).
+- A face (emoji or picture) for anyone, no recording app needed: ⚙️ 설정 → 👥 인물 tab → 🙂 얼굴 정하기; in the 👥 인물 app each person's 「✏️ 직접 고치기 · 얼굴」 (same face); or tap a face in the panel's people. 🎮 미트볼 순간 shows it for people with no expression picture.
 - 🎮 미트볼 순간 → 🪄 「🎮 순간 열기」 → 「🎭 인물끼리 대화」: characters talk among themselves — 👀 관전 (only watch, 「이어 보기」 for the next lines), 「○○ 맡기」 (speak as that character), or join as yourself.
 - 🎮 미트볼 순간 → 설정 → 👥 단톡처럼 끼어들기: others there may join a talk (texts become a group chat).
 - The 지시 app talks to the STORY AI only (orders, style, rules about its habits); the reader never sees it. Never tell the user to put the status screen's language or format into 지시.`;

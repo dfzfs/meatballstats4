@@ -58,7 +58,7 @@ test('mini window: not a dialog — the chat stays usable; one at a time; outsid
 test('mini window: everything the phone held is still reachable (앱 · 마켓 · 설정 · 번역 · 가방 · 오늘 현황 · each app · 처음 질문)', async () => {
     const { d } = stage(); const { R, t } = await world();
     const win = await W();
-    for (const [view, re] of [['home', /마켓/], ['market', /받은 앱 5개/], ['set', /답을 읽는 AI/], ['tr', /번역/], ['bag', /우산/], ['app:wallet', /1,200|용돈/], ['app:record', /./], ['app:scene', /골목 빵집/], ['ask', /어떤 롤플을 해요/]]) {
+    for (const [view, re] of [['home', /마켓/], ['market', /받은 앱 5개/], ['set:ai', /답을 읽는 AI/], ['tr', /번역/], ['bag', /우산/], ['app:wallet', /1,200|용돈/], ['app:record', /./], ['app:scene', /골목 빵집/], ['ask', /어떤 롤플을 해요/]]) {
         await win.open(R, view); await wait();
         const body = d.querySelector('#mb4-win .mb4-body');
         assert.equal(body.textContent.includes('화면을 그리지 못했어요'), false, `${view} draws`);
@@ -67,9 +67,12 @@ test('mini window: everything the phone held is still reachable (앱 · 마켓 �
     await win.open(R, 'today'); await wait(60);
     assert.match(d.querySelector('#mb4-win .mb4-body').textContent, /받은 것|달라진 게 없어요|용돈/, '오늘 현황');
     // 설정 still has the long-standing parts
-    await win.open(R, 'set');
-    const text = d.querySelector('#mb4-win .mb4-body').textContent;
-    for (const part of ['전체 멈춤', '요약 확장이랑 같이 쓰기', '지금 AI에 보내는 쪽지', '토큰 미터', '백업', '이 채팅의 미트볼 기록 지우기']) assert.ok(text.includes(part), part);
+    // 4.27.1: one tab at a time
+    let text = '';
+    for (const tab of ['basic', 'look', 'people', 'ai', 'tr', 'more']) { await win.open(R, `set:${tab}`); text += d.querySelector('#mb4-win .mb4-body').textContent; }
+    for (const part of ['전체 멈춤', '요약 확장이랑 같이 쓰기', '지금 AI에 보내는 쪽지', '토큰 미터', '백업', '이 채팅의 미트볼 기록 지우기', '인물 얼굴', '고정 명단']) assert.ok(text.includes(part), part);
+    await win.open(R, 'set'); click(d.querySelector('#mb4-win [data-settab="people"]')); await wait();
+    assert.ok(d.querySelector('#mb4-win [data-c="roster"]'), 'a tab is a tap away');
     assert.equal(t.E.stats.calls, 0, 'opening screens asks no model');
     win.close();
 });
@@ -77,7 +80,7 @@ test('mini window: everything the phone held is still reachable (앱 · 마켓 �
 test('mini window 설정: side · 덮기/밀기 · 배치 · 글꼴 are saved and everything around the chat is drawn again at once', async () => {
     const { d } = stage(); const { R, c, seen } = await world();
     const win = await W();
-    await win.open(R, 'set');
+    await win.open(R, 'set:look');
     let told = 0; d.addEventListener('mb4:settings', () => { told++; });
     const press = (sel) => click(d.querySelector(`#mb4-win ${sel}`));
     assert.ok(d.querySelector('#mb4-win [data-pside="right"]').classList.contains('on'), 'default: 오른쪽');

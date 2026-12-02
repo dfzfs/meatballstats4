@@ -142,7 +142,7 @@ function build() {
     $('.mb4-body').addEventListener('click', (e) => {
         const c = e.target.closest('[data-catch]');
         if (c && root.contains(c)) { e.stopPropagation(); onCatch(c.dataset.catch); return; }
-        const b = e.target.closest('[data-go]'); if (b && root.contains(b)) go(b.dataset.go);
+        const b = e.target.closest('[data-go]'); if (b && root.contains(b)) { if (b.dataset.fname) PF.setFocus(b.dataset.fname); go(b.dataset.go); }
     });
     // The ledger changed: redraw, unless the person is typing in this view.
     document.addEventListener('mb4:update', () => {
@@ -156,14 +156,19 @@ function build() {
 }
 // An app that lives inside a shelf entry is always shown on that entry's page (alone, or as one of its inner tabs).
 // Every app opens by itself. Older addresses ('page:<entry>' or 'page:<entry>:<app>') lead to that app.
-const route = (v) => { const t = String(v); if (!t.startsWith('page:')) return t; const [, eid, tab] = t.split(':'), e = entryOf(eid), id = tab && tab !== 'all' ? tab : e?.apps.find((x) => R.isOn(x)) ?? e?.apps[0]; return id ? `app:${id}` : 'home'; };
-function go(v) { const to = route(v), same = to === view; view = to; draw(same); if (!same) $('.mb4-body').scrollTop = 0; }
+const route = (v) => { const t = String(v); if (t.startsWith('set:')) { setTab = t.slice(4); return 'set'; } if (!t.startsWith('page:')) return t;   // (set:look — 설정 opened at one tab)
+    const [, eid, tab] = t.split(':'), e = entryOf(eid), id = tab && tab !== 'all' ? tab : e?.apps.find((x) => R.isOn(x)) ?? e?.apps[0]; return id ? `app:${id}` : 'home'; };
+let setTab = 'basic';   // 4.27.1 the 설정 tab on show
+let facesFrom = 'set';   // 🙂 얼굴 opens from the settings, a person's card or the panel: ‹ goes back there
+function go(v) { const to = route(v), same = to === view; if (to === 'faces' && view !== 'faces') facesFrom = view; view = to; draw(same); if (!same) $('.mb4-body').scrollTop = 0; }
 // ‹ : the app's own step back first (a chat room back to the list), then the page's main app, then home
 let backHook = null, entry = '';   // entry: the screen this window was opened at
 function back() {
     if (backHook) { try { if (backHook() === true) return; } catch (e) { /* fall through */ } }
     if (mode === 'drawer' && (view === 'home' || view === 'ask' || view === entry)) { close(); return; }   // ‹ back to the panel
-    if (view === 'tr' || view === 'pset' || view === 'faces') { go('set'); return; }
+    if (view === 'faces') { go(facesFrom || 'set'); return; }
+    if (view === 'tr') { go('set:tr'); return; }
+    if (view === 'pset') { go('set:look'); return; }
     if (view === 'market') { go('home'); return; }
     if (view.startsWith('app:') && cameFrom.startsWith('folder:')) { const to = cameFrom; cameFrom = 'home'; go(to); return; }
     go('home');
@@ -800,8 +805,9 @@ function drawSet(body) {
     const P = c.panel;
     const seg = (name, list, cur) => `<div class="mb4-seg">${list.map(([v, n]) => `<button class="${cur === v ? 'on' : ''}" data-${name}="${v}">${n}</button>`).join('')}</div>`;
     const sw = (attr, on, label, sub = '', dis = false) => `<label class="mb4-sw"><span><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span><input type="checkbox" ${attr} ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}><i></i></label>`;
-    body.innerHTML = `
-        ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
+    // 4.27.1: one page per kind of setting (the tabs on top), not one long page
+    const SEC = {
+        basic: `        ${kit.card('쉬기', `${sw('data-c="paused"', c.paused, '⏸ 전체 멈춤', '모든 채팅에서 읽기 · 쪽지를 쉬어요')}${sw('data-s="off"', st?.off, '🔌 이 채팅에서만 끄기', '', !hasChat())}`)}
         ${kit.card('함께 쓰기', `${sw('data-c="share"', c.share, '🤝 요약 확장이랑 같이 쓰기', '요약 확장을 쓸 때만 켜 주세요')}
             ${kit.hint('켜면 요약 확장이 이미 해 주는 말(인물 · 관계 · 지난 흐름)은 미트볼이 AI에게 다시 보내지 않아요. 그리고 새로 오는 답마다 미트볼이 적은 날짜 · 새 인물 · 약속을 요약 확장이 읽을 수 있게 넘겨줘요. 지난 답은 건드리지 않아요.')}
             ${hasChat() ? (() => {
@@ -810,7 +816,14 @@ function drawSet(body) {
                     ${left ? `<button class="mb4-btn ghost wide" data-tailclear>🧹 이 채팅에 남은 줄 ${left}개 지우기</button>` : ''}
                     ${have ? `<button class="mb4-btn ghost wide" data-sharerecoff>🧹 옛 Record 메시지 ${have}개 지우기</button>` : ''}`;
             })() : ''}`)}
-        ${kit.card('패널', `${sw('data-pshow', P.show !== false, '패널 보이기', '🪄 메뉴의 「😼 미트볼」로도 켜고 꺼요')}
+        ${kit.card('💾 백업', `<div class="mb4-btnrow"><button class="mb4-btn ghost" data-bak="chat" ${st ? '' : 'disabled'}>이 채팅 기록 받기</button><button class="mb4-btn ghost" data-bak="all">설정 전부 받기</button></div>
+            <div class="mb4-btnrow"><label class="mb4-btn ghost" style="flex:1;text-align:center">📂 파일로 되살리기<input type="file" accept=".json,application/json" data-restore hidden></label></div>${undo ? `<div class="mb4-btnrow"><button class="mb4-btn ghost" style="flex:1" data-undo>↩ 되살리기 전으로 (${undo.kind === 'chat' ? '채팅 기록' : '설정'})</button></div>` : ''}
+            ${sw('data-c="tips"', c.tips !== false, '💡 첫 화면 팁 보기')}
+            ${kit.hint('받은 파일은 이 기기에 저장돼요. 되살리기는 파일 종류(채팅 기록 · 설정)를 보고 알맞은 곳에 넣어요. 채팅 기록은 지금 연 채팅에 들어가요.')}`)}
+        ${kit.card('', `<button class="mb4-btn ghost wide" data-go="ask">처음 질문 다시 보기</button>
+            <button class="mb4-btn ghost wide" data-wipe ${st ? '' : 'disabled'}>🗑 이 채팅의 미트볼 기록 지우기</button>
+            ${kit.hint(`대화 글은 건드리지 않아요. 미트볼 ${VERSION}`)}`)}`,
+        look: `        ${kit.card('패널', `${sw('data-pshow', P.show !== false, '패널 보이기', '🪄 메뉴의 「😼 미트볼」로도 켜고 꺼요')}
             <label class="mb4-label">위치</label>${seg('pside', [['right', '오른쪽'], ['left', '왼쪽']], c.side === 'left' ? 'left' : 'right')}
             <label class="mb4-label">펼쳤을 때</label>${seg('pmode', [['over', '덮기'], ['push', '밀기']], P.mode === 'push' ? 'push' : 'over')}
             ${kit.hint('덮기: 채팅 위에 살짝 얹혀요. 밀기: 채팅 칸이 옆으로 비켜요. 접으면 가장자리에 아이콘 줄만 남아요.')}
@@ -822,8 +835,12 @@ function drawSet(body) {
             ${sw('data-c="chips"', c.chips !== false, '답 밑 「변화 n ▸」 딱지', '그 답에서 적은 것을 한 줄로 보여요')}
             <button class="mb4-btn wide" data-go="pset">🎨 화면 꾸미기 (배치 · 아이콘 줄 · 글자 크기)</button>
             <button class="mb4-btn ghost wide" data-go="faces">🙂 인물 얼굴 (이모지 · 그림)</button>`)}
-        ${kit.card('사람', `${sw('data-c="roster"', c.roster !== false, '고정 명단', '명단에 있는 사람만 읽고 · 적고 · 보여 줘요. 끄면 예전처럼 새 이름이 저절로 늘어요')}<button class="mb4-btn ghost wide" data-go="app:people">명단 고치기 (인물 창)</button>`)}
-        ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+            <button class="mb4-btn ghost wide" data-go="mascot">🐱 마스코트</button>`,
+        people: `        ${kit.card('사람', `${sw('data-c="roster"', c.roster !== false, '고정 명단', '명단에 있는 사람만 읽고 · 적고 · 보여 줘요. 끄면 예전처럼 새 이름이 저절로 늘어요')}<button class="mb4-btn ghost wide" data-go="app:people">명단 고치기 (인물 창)</button>`)}
+            ${kit.card('🙂 인물 얼굴', `${(() => { const ns = PF.names().slice(0, 12); return ns.length ? `<div class="mb4-chips">${ns.map((x) => `<button class="mb4-chipbtn mb4-pfchip" data-go="faces" data-fname="${esc(x)}"><span class="mb4-face">${kit.faceIn(x)}</span>${esc(x)}</button>`).join('')}</div>` : ''; })()}
+                <button class="mb4-btn wide" data-go="faces">🙂 얼굴 정하기 (이모지 · 그림)</button>
+                ${kit.hint('👥 인물 앱의 각 사람 「✏️ 직접 고치기 · 얼굴」에서도 정할 수 있어요. 같은 얼굴이에요.')}`)}`,
+        ai: `        ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
             ${kit.hint(`빠르고 싼 모델의 연결 프로필을 고르면 좋아요. ${keys.length ? `지금은 답마다 1번 읽어요 (읽는 항목 ${keys.length}개).` : '지금 켠 앱은 답을 읽을 필요가 없어서 AI를 부르지 않아요.'}`)}
             <label class="mb4-label">📝 상태창에 적을 말<select class="mb4-input" data-rlang><option value="">본문과 같은 말</option>${Object.entries(TR_LANGS).map(([v, l]) => `<option value="${esc(v)}" ${v === c.rlang ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
             ${c.rlang ? sw('data-c="rnames"', !!c.rnames, '이름도 이 말로', '끄면 사람 이름은 본문 표기 그대로예요. 켜면 처음 적은 표기를 계속 따라가요') : ''}
@@ -847,16 +864,15 @@ function drawSet(body) {
             ${kit.hint(`읽기 고정 부분(역할 · 규칙 · 키)은 ${M.reader.fixed}자, 지금 상태 줄까지 ${M.reader.total}자예요. 쪽지는 이번 답에 실제로 가는 글이에요.`)}</details>`; })()}
         <details class="mb4-card"><summary>🔍 마지막으로 답을 읽은 내용</summary>
             <pre class="mb4-pre">${esc(s.lastAnswer || '(아직 없어요)')}</pre>
-            ${s.lastDropped.length ? kit.hint(`버린 줄: ${s.lastDropped.map((d) => `${d.raw} (${d.why})`).join(' · ')}`) : ''}</details>
-        ${trCard()}
-        ${doctorCard()}
-        ${kit.card('💾 백업', `<div class="mb4-btnrow"><button class="mb4-btn ghost" data-bak="chat" ${st ? '' : 'disabled'}>이 채팅 기록 받기</button><button class="mb4-btn ghost" data-bak="all">설정 전부 받기</button></div>
-            <div class="mb4-btnrow"><label class="mb4-btn ghost" style="flex:1;text-align:center">📂 파일로 되살리기<input type="file" accept=".json,application/json" data-restore hidden></label></div>${undo ? `<div class="mb4-btnrow"><button class="mb4-btn ghost" style="flex:1" data-undo>↩ 되살리기 전으로 (${undo.kind === 'chat' ? '채팅 기록' : '설정'})</button></div>` : ''}
-            ${sw('data-c="tips"', c.tips !== false, '💡 첫 화면 팁 보기')}
-            ${kit.hint('받은 파일은 이 기기에 저장돼요. 되살리기는 파일 종류(채팅 기록 · 설정)를 보고 알맞은 곳에 넣어요. 채팅 기록은 지금 연 채팅에 들어가요.')}`)}
-        ${kit.card('', `<button class="mb4-btn ghost wide" data-go="ask">처음 질문 다시 보기</button>
-            <button class="mb4-btn ghost wide" data-wipe ${st ? '' : 'disabled'}>🗑 이 채팅의 미트볼 기록 지우기</button>
-            ${kit.hint(`대화 글은 건드리지 않아요. 미트볼 ${VERSION}`)}`)}`;
+            ${s.lastDropped.length ? kit.hint(`버린 줄: ${s.lastDropped.map((d) => `${d.raw} (${d.why})`).join(' · ')}`) : ''}</details>`,
+        tr: `        ${trCard()}`,
+        more: `${kit.card('🎮 미트볼 순간', `<button class="mb4-btn wide" data-go="moment">🎮 미트볼 순간 설정</button>${kit.hint('대화 모드 · 단톡처럼 끼어들기 · 인물끼리 대화 · 지시 같은 건 여기 있어요. 앱 목록 → 마켓에서 받아야 보여요.')}`)}
+                    ${doctorCard()}`,
+    };
+    const TABS = [['basic', '⏯ 기본'], ['look', '🎨 화면'], ['people', '👥 인물'], ['ai', '🤖 읽는 AI'], ['tr', '🌐 번역'], ['more', '🧰 그 밖'] ];
+    if (!SEC[setTab]) setTab = 'basic';
+    body.innerHTML = `<div class="mb4-settabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" class="mb4-chipbtn${k === setTab ? ' on' : ''}" aria-selected="${k === setTab}" data-settab="${k}">${t}</button>`).join('')}</div>${SEC[setTab]}`;
+    body.querySelectorAll('[data-settab]').forEach((b) => b.addEventListener('click', () => { setTab = b.dataset.settab; draw(); }));
     // switched back on: replies written while paused are read the usual way (one at a time, newest first)
     const refresh = () => { E.touch(); E.refresh(); R.redrawFrame(); R.kick?.(); draw(true); };
     body.querySelectorAll('[data-c]').forEach((el) => el.addEventListener('change', async () => {
@@ -870,7 +886,7 @@ function drawSet(body) {
         } else if (el.dataset.c === 'share') toast('같이 쓰기를 껐어요. 이미 넘긴 줄은 그대로 둬요.');
         refresh();
     }));
-    body.querySelector('[data-s]').addEventListener('change', (e) => { store(true).off = e.target.checked; saveChat(); refresh(); });
+    body.querySelector('[data-s]')?.addEventListener('change', (e) => { store(true).off = e.target.checked; saveChat(); refresh(); });
     // the panel's own settings: saved, then everything around the chat is drawn again (the panel never goes away on a change)
     const panelSet = (fn) => { fn(); saveCfg(); paint(); R.redrawFrame?.(); document.dispatchEvent(new CustomEvent('mb4:settings')); root.classList.toggle('mb4-left', c.side === 'left'); draw(true); };
     body.querySelector('[data-pshow]')?.addEventListener('change', (e) => panelSet(() => { P.show = e.target.checked; }));
@@ -880,7 +896,7 @@ function drawSet(body) {
     body.querySelectorAll('[data-pfont]').forEach((b) => b.addEventListener('click', () => panelSet(() => { c.font = b.dataset.pfont === 'theme' ? 'theme' : 'pdh'; })));
     body.querySelectorAll('[data-taproom]').forEach((b) => b.addEventListener('click', () => { c.tapRoom = b.dataset.taproom; saveCfg(); draw(true); }));
     body.querySelectorAll('[data-icons]').forEach((b) => b.addEventListener('click', () => { c.icons = b.dataset.icons === 'emoji' ? 'emoji' : 'pic'; saveCfg(); document.dispatchEvent(new CustomEvent('mb4:icons')); draw(true); }));
-    body.querySelector('[data-profile]').addEventListener('change', (e) => { c.profile = e.target.value; saveCfg(); });
+    body.querySelector('[data-profile]')?.addEventListener('change', (e) => { c.profile = e.target.value; saveCfg(); });
     body.querySelector('[data-rlang]')?.addEventListener('change', (e) => { c.rlang = e.target.value; saveCfg(); draw(true); });
     // the chat was changed underneath the chat application: save it, then let it draw the chat again
     const redrawChat = async () => { const C = ctx(); await C.saveChat(); await C.reloadCurrentChat(); };
@@ -919,8 +935,8 @@ function drawSet(body) {
         else { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, undo.data); saveCfg(); }
         undo = null; toast('되살리기 전으로 돌렸어요.'); refresh();
     });
-    body.querySelector('[data-reread]').addEventListener('click', async (e) => { e.target.disabled = true; e.target.textContent = '읽는 중…'; await E.reread(lastI); draw(true); });
-    body.querySelector('[data-wipe]').addEventListener('click', (e) => {
+    body.querySelector('[data-reread]')?.addEventListener('click', async (e) => { e.target.disabled = true; e.target.textContent = '읽는 중…'; await E.reread(lastI); draw(true); });
+    body.querySelector('[data-wipe]')?.addEventListener('click', (e) => {
         if (e.target.dataset.sure !== '1') { e.target.dataset.sure = '1'; e.target.textContent = '한 번 더 누르면 지워요'; return; }
         const s2 = store(false); if (s2) { s2.ev = {}; s2.fix = {}; s2.apps = {}; delete s2.tries; saveChat(); }
         toast('이 채팅의 미트볼 기록을 지웠어요.'); refresh();

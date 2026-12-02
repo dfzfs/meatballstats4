@@ -38,6 +38,7 @@ export async function setup({ apps = [], chat = [], user = '하루', char = '도
         ask: async () => queue.shift() ?? '',
     };
     const E = new Engine(host);
+    try { (await import(src('ui/pfaces.js'))).useHost(host); } catch (e) { /* no faces here */ }
     for (const id of apps) { const why = E.add((await import(src(`apps/${id}.js`))).default); if (why) throw new Error(`${id}: ${why}`); }
     return {
         E, md, cfg, put, chat, fingerprint,

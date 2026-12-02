@@ -443,8 +443,10 @@ test('windows: 설정 › 화면 꾸미기 saves 글자 크기 and goes back to 
     assert.equal(/💰|👥|🗺|🎬|🎲/u.test(d.querySelector('#mb4-win .mb4-top').textContent), false);
     await win.open(R, 'app:director'); await wait();
     assert.ok(d.querySelector('#mb4-win .mb4-title .mb4-de svg'), 'the title\'s emoji became its line icon');
-    await win.open(R, 'set'); await wait();
-    assert.ok(d.querySelector('#mb4-win [data-go="pset"]')); assert.ok(d.querySelector('#mb4-win [data-c="roster"]').checked);
+    await win.open(R, 'set:look'); await wait();
+    assert.ok(d.querySelector('#mb4-win [data-go="pset"]'));
+    await win.open(R, 'set:people'); await wait();
+    assert.ok(d.querySelector('#mb4-win [data-c="roster"]').checked);
     await win.open(R, 'pset'); await wait();
     assert.equal(d.querySelector('#mb4-win .mb4-title').textContent, '화면 꾸미기');   // (4.24: 패널 구성 became 🎨 화면 꾸미기)
     // 4.25: no list of every entry any more — 배치 · 글자 크기 (and, in the corner layout, the icon row)

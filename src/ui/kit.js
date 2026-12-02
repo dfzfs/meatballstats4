@@ -11,6 +11,11 @@ export const setFaces = (map) => { CHOSEN.clear(); for (const [n, e] of Object.e
 let PF = null;
 export const setProfileFace = (fn) => { PF = typeof fn === 'function' ? fn : null; };
 const profileFace = (n) => { try { return PF?.(n) || ''; } catch (e) { return ''; } };
+let PI = null;
+export const setProfilePic = (fn) => { PI = typeof fn === 'function' ? fn : null; };
+const profilePic = (n) => { try { return PI?.(n) || ''; } catch (e) { return ''; } };
+// a face for a row: the picture set for them, else the emoji
+export const faceIn = (name) => { const src = profilePic(String(name ?? '')); return src ? `<img class="mb4-face-img" src="${esc(src)}" alt="">` : esc(face(name)); };
 export const face = (name) => CHOSEN.get(String(name ?? '')) ?? (profileFace(String(name ?? '')) || FACES[parseInt(hash(String(name ?? '')), 36) % FACES.length]);
 // Who counts as the story's cast. With 👥 인물 on, only the people on its list: someone removed there (or left out
 // by 📌 고정) is gone from every other app's pick lists too. Without 👥 인물, anyone.
@@ -31,7 +36,7 @@ export const row = (icon, label, value) => `<div class="mb4-row"><span class="mb
 export const card = (title, body, tone = '') => `<section class="mb4-card ${tone}">${title ? `<h5 class="mb4-card-h">${title}</h5>` : ''}${body}</section>`;
 export const empty = (icon, title, sub = '') => `<div class="mb4-empty"><div class="mb4-empty-ico">${icon}</div><b>${esc(title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
 export const hint = (text) => `<p class="mb4-hint">${esc(text)}</p>`;
-export const person = (name, sub = '', right = '') => `<div class="mb4-person"><span class="mb4-face">${face(name)}</span><span class="mb4-person-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${right}</div>`;
+export const person = (name, sub = '', right = '') => `<div class="mb4-person"><span class="mb4-face">${faceIn(name)}</span><span class="mb4-person-t"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${right}</div>`;
 // Steps of a ladder, filled up to `at`.
 export const steps = (labels, at) => `<div class="mb4-steps">${labels.map((w, n) => `<span class="mb4-step${n <= at ? ' on' : ''}">${esc(w)}</span>`).join('')}</div>`;
 // A ring showing a percentage.
