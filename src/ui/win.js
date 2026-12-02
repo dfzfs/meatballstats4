@@ -15,6 +15,7 @@ import { li, APP_LI } from './lico.js';
 import { swap as swapEmoji } from './deemoji.js';
 import * as bagMod from './bag.js';
 import * as mascMod from './mascotwin.js';
+import * as PF from './pfaces.js';
 import * as panelMod from './panel.js';
 import * as bundle from '../st/bundle.js';
 import { trCfg, CATS as TR_CATS, ENGINES as TR_ENGINES, LANGS as TR_LANGS } from '../core/tr.js';
@@ -162,7 +163,7 @@ let backHook = null, entry = '';   // entry: the screen this window was opened a
 function back() {
     if (backHook) { try { if (backHook() === true) return; } catch (e) { /* fall through */ } }
     if (mode === 'drawer' && (view === 'home' || view === 'ask' || view === entry)) { close(); return; }   // ‹ back to the panel
-    if (view === 'tr' || view === 'pset') { go('set'); return; }
+    if (view === 'tr' || view === 'pset' || view === 'faces') { go('set'); return; }
     if (view === 'market') { go('home'); return; }
     if (view.startsWith('app:') && cameFrom.startsWith('folder:')) { const to = cameFrom; cameFrom = 'home'; go(to); return; }
     go('home');
@@ -182,7 +183,7 @@ function openMenu(list = null) {
     $('.mb4-menu').classList.add('on');
 }
 
-const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['마켓', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset], moment: ['미트볼 순간', drawMoment] };
+const VIEWS = { ask: ['처음 질문', drawAsk], home: ['앱', drawHome], market: ['마켓', drawMarket], set: ['설정', drawSet], tr: ['번역 · 용어집', drawTr], bag: ['가방', drawBag], today: ['오늘 현황', drawToday], mascot: ['마스코트', drawMascot], pset: ['화면 꾸미기', drawPset], moment: ['미트볼 순간', drawMoment], faces: ['얼굴', drawFaces] };
 function draw(keepScroll = false) {
     try { kit.setFaces(R.engine?.reg?.has('people') ? store()?.apps?.people?.faces : null); } catch (e) { kit.setFaces(null); }
     const body = $('.mb4-body'), top = body.scrollTop;
@@ -449,6 +450,50 @@ function drawMoment(body) {
     if (!bundle.wanted() || bundle.separate()) { go('market'); return; }
     body.innerHTML = '';
     bundle.drawSettings(body, kit).catch((e) => { console.warn('[meatball] moment settings', e); body.innerHTML = kit.empty('⚠', '지금은 열 수 없어요'); });
+}
+// ── 4.27 🙂 얼굴 (src/ui/pfaces.js): an emoji or a small picture per person on this card. No recording app needed. ──
+let faceOpen = '';
+function faceNames() {
+    const E = R.engine, more = [];
+    try { const n = names(); if (n.char) more.push(n.char); if (n.user) more.push(n.user); } catch (e) { /* no chat */ }
+    try { more.push(...(E?.roster?.() ?? [])); } catch (e) { /* no roster */ }
+    try { more.push(...(E?.reg?.has('scene') ? E.state('scene')?.with ?? [] : [])); } catch (e) { /* no scene */ }
+    try { if (E?.reg?.has('people')) more.push(...Object.values(E.state('people')?.list ?? {}).filter((p) => p && !p.gone).map((p) => p.name)); } catch (e) { /* no people */ }
+    return PF.names(more);
+}
+function drawFaces(body) {
+    const want = PF.takeFocus();
+    if (want) faceOpen = want;
+    const list = faceNames();
+    if (faceOpen && !list.includes(faceOpen)) list.unshift(faceOpen);
+    const big = (n) => { const p = PF.get(n); return p?.img ? `<img src="${esc(p.img)}" alt="" width="36" height="36">` : esc(p?.e || kit.face(n)); };
+    const row = (n) => {
+        const p = PF.get(n), open = n === faceOpen;
+        return `<details class="mb4-card mb4-pf" data-pf="${esc(n)}" ${open ? 'open' : ''}><summary><span class="mb4-pf-face">${big(n)}</span><b>${esc(n)}</b><small>${p?.img ? '그림' : p?.e ? '이모지' : '아직 안 정함'}</small></summary>
+            <div class="mb4-chips">${kit.FACE_PICKS.map((e) => `<button class="mb4-opt${p?.e === e ? ' on' : ''}" data-pfe="${esc(e)}" aria-label="${esc(e)}">${e}</button>`).join('')}</div>
+            <div class="mb4-btnrow"><input class="mb4-input mb4-short" data-pfin maxlength="8" placeholder="다른 이모지" aria-label="${esc(n)} 이모지 직접 넣기"><button class="mb4-btn ghost sm" data-pfset>넣기</button></div>
+            <div class="mb4-btnrow"><label class="mb4-btn ghost sm">${li('upload', 12)} 그림 올리기<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-pfup hidden></label>${p?.img ? '<button class="mb4-btn ghost sm" data-pfnoimg>그림 지우기</button>' : ''}${p?.e ? '<button class="mb4-btn ghost sm" data-pfnoe>이모지 지우기</button>' : ''}</div>
+        </details>`;
+    };
+    body.innerHTML = `<p class="mb4-lead">사람마다 얼굴을 정해요. 인물 기록 앱을 안 켜도 되고, AI를 부르지 않아요. 이 카드에서만 써요.</p>
+        <div class="mb4-btnrow"><input class="mb4-input" data-pfnew maxlength="40" placeholder="이름 더하기" aria-label="얼굴을 정할 이름"><button class="mb4-btn sm" data-pfadd>더하기</button></div>
+        ${list.length ? list.map(row).join('') : kit.empty('🙂', '아직 아무도 없어요', '위에 이름을 넣어 주세요')}
+        ${kit.hint('그림은 작게(96px) 줄여서 설정에 넣어요. 그림이 있으면 그림이, 없으면 이모지가 나와요. 🎮 미트볼 순간에서는 표정 그림이 없는 사람에게 이걸 보여 줘요.')}`;
+    const nameOf = (el) => el.closest('[data-pf]')?.dataset.pf ?? '';
+    const done = (ok, bad = '넣을 수 없어요.') => { if (!ok) toast(bad, 'warning'); draw(true); try { R.redrawFrame?.(); } catch (e) { /* the panel redraws later */ } };
+    body.querySelectorAll('[data-pf]').forEach((d) => d.addEventListener('toggle', () => { if (d.open) faceOpen = d.dataset.pf; else if (faceOpen === d.dataset.pf) faceOpen = ''; }));
+    body.querySelectorAll('[data-pfe]').forEach((b) => b.addEventListener('click', () => { const n = nameOf(b); faceOpen = n; done(PF.set(n, { e: b.dataset.pfe })); }));
+    body.querySelectorAll('[data-pfset]').forEach((b) => b.addEventListener('click', () => { const n = nameOf(b), t = String(b.closest('.mb4-btnrow').querySelector('[data-pfin]')?.value ?? '').trim(); faceOpen = n; if (!t) { toast('이모지를 넣어 주세요.'); return; } done(PF.set(n, { e: t }), '글자 말고 이모지를 넣어 주세요.'); }));
+    body.querySelectorAll('[data-pfnoimg]').forEach((b) => b.addEventListener('click', () => { faceOpen = nameOf(b); done(PF.set(faceOpen, { img: '' })); }));
+    body.querySelectorAll('[data-pfnoe]').forEach((b) => b.addEventListener('click', () => { faceOpen = nameOf(b); done(PF.set(faceOpen, { e: '' })); }));
+    body.querySelectorAll('[data-pfup]').forEach((inp) => inp.addEventListener('change', async () => {
+        const n = nameOf(inp), f = inp.files?.[0];
+        if (!f) return;
+        faceOpen = n;
+        try { done(PF.set(n, { img: await mascMod.shrink(f, PF.SIZE) }), '그림이 너무 커요. 다른 그림으로 해 주세요.'); }
+        catch (e) { toast(e?.message === 'big' ? '8MB보다 작은 그림을 골라 주세요.' : '그림을 읽지 못했어요.', 'warning'); }
+    }));
+    body.querySelector('[data-pfadd]')?.addEventListener('click', () => { const t = String(body.querySelector('[data-pfnew]')?.value ?? '').trim().slice(0, 40); if (!t) return; faceOpen = t; draw(true); });
 }
 // ── 🐱 마스코트 (src/ui/mascotwin.js) ──
 function drawMascot(body) {
@@ -775,7 +820,8 @@ function drawSet(body) {
             ${kit.hint('박다현체(온글잎)가 컴퓨터에 깔려 있거나 테마가 불러오면 그 글꼴로, 아니면 글꼴 공개 주소에서 받아 써요. 그것도 안 되면 테마 글꼴로 보여요.')}
             <label class="mb4-label">아이콘</label><div class="mb4-seg">${[['pic', '선 아이콘'], ['emoji', '이모지']].map(([v, n]) => `<button class="${(c.icons === 'emoji' ? 'emoji' : 'pic') === v ? 'on' : ''}" data-icons="${v}">${n}</button>`).join('')}</div>
             ${sw('data-c="chips"', c.chips !== false, '답 밑 「변화 n ▸」 딱지', '그 답에서 적은 것을 한 줄로 보여요')}
-            <button class="mb4-btn wide" data-go="pset">🎨 화면 꾸미기 (배치 · 아이콘 줄 · 글자 크기)</button>`)}
+            <button class="mb4-btn wide" data-go="pset">🎨 화면 꾸미기 (배치 · 아이콘 줄 · 글자 크기)</button>
+            <button class="mb4-btn ghost wide" data-go="faces">🙂 인물 얼굴 (이모지 · 그림)</button>`)}
         ${kit.card('사람', `${sw('data-c="roster"', c.roster !== false, '고정 명단', '명단에 있는 사람만 읽고 · 적고 · 보여 줘요. 끄면 예전처럼 새 이름이 저절로 늘어요')}<button class="mb4-btn ghost wide" data-go="app:people">명단 고치기 (인물 창)</button>`)}
         ${kit.card('답을 읽는 AI', `<select class="mb4-input" data-profile><option value="">본편과 같은 연결</option>${profiles().map((p) => `<option value="${esc(p.id)}" ${p.id === c.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
             ${kit.hint(`빠르고 싼 모델의 연결 프로필을 고르면 좋아요. ${keys.length ? `지금은 답마다 1번 읽어요 (읽는 항목 ${keys.length}개).` : '지금 켠 앱은 답을 읽을 필요가 없어서 AI를 부르지 않아요.'}`)}

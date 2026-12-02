@@ -7,7 +7,11 @@ const FACES = ['🙂', '😊', '😌', '🧐', '😎', '🤔', '😶', '🥰', '
 // A face someone picked in 👥 인물 wins; the phone hands this chat's picks over before it draws (setFaces).
 const CHOSEN = new Map();
 export const setFaces = (map) => { CHOSEN.clear(); for (const [n, e] of Object.entries(map && typeof map === 'object' ? map : {})) if (n && typeof e === 'string' && e.trim()) CHOSEN.set(n, e.trim().slice(0, 8)); };
-export const face = (name) => CHOSEN.get(String(name ?? '')) ?? FACES[parseInt(hash(String(name ?? '')), 36) % FACES.length];
+// 4.27 🙂 얼굴: the face set for this card (src/ui/pfaces.js hands its reader over) comes next, before the made-up one
+let PF = null;
+export const setProfileFace = (fn) => { PF = typeof fn === 'function' ? fn : null; };
+const profileFace = (n) => { try { return PF?.(n) || ''; } catch (e) { return ''; } };
+export const face = (name) => CHOSEN.get(String(name ?? '')) ?? (profileFace(String(name ?? '')) || FACES[parseInt(hash(String(name ?? '')), 36) % FACES.length]);
 // Who counts as the story's cast. With 👥 인물 on, only the people on its list: someone removed there (or left out
 // by 📌 고정) is gone from every other app's pick lists too. Without 👥 인물, anyone.
 export function inCast(env) {

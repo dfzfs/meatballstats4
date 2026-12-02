@@ -24,6 +24,7 @@ import { homeOf, SHELVES } from '../apps/catalog.js';
 import * as PA from './papps.js';
 import * as big from './bigico.js';
 import * as LN from './lovenote.js';
+import * as PF from './pfaces.js';
 import { ask as askMap } from './mapfocus.js';
 
 // RAIL: the folded strip — 60px with a short name under each icon (4.24 default), 44px with icons only («아이콘만»)
@@ -83,7 +84,13 @@ function faceSrc(name) {
     return isCard ? faces.plain || faces.avatar || '' : '';
 }
 const letter = (name) => [...String(name ?? '?').trim()][0] ?? '?';
-const face = (name, px) => { const src = faceSrc(name); return `<span class="mb4-ava" style="--s:${px}px">${src ? picTag(src, px, letter(name)) : esc(letter(name))}</span>`; };
+// 4.27 🙂 얼굴: a picture set for the person comes first; with no picture at all, the emoji set for them before the letter
+const pf = (name) => { try { return PF.get(name); } catch (e) { return null; } };
+const face = (name, px, tap = false) => {
+    const p = pf(name), src = p?.img || faceSrc(name);
+    const inner = src ? picTag(src, px, p?.e || letter(name)) : p?.e ? `<span class="mb4-ava-emo" style="font-size:${Math.round(px * 0.7)}px">${esc(p.e)}</span>` : esc(letter(name));
+    return tap ? `<button class="mb4-ava mb4-ava-btn" style="--s:${px}px" data-view="faces" data-fname="${esc(name)}" title="${esc(name)} 얼굴 정하기" aria-label="${esc(name)} 얼굴 정하기">${inner}</button>` : `<span class="mb4-ava" style="--s:${px}px">${inner}</span>`;
+};
 // 「나」: the mascot's face with its mood when 🐱 미트볼 콘팩 is installed, else a plain cat drawn in one line
 export const moodNow = () => (mood && Date.now() < moodUntil ? mood : isNight(lastPick?.place?.tod) ? 'sleep' : 'idle');
 // 4.22: the person's own pictures (마스코트 창 › 내 그림 올리기) come before the pack; with neither, the cat line icon.
@@ -156,7 +163,7 @@ function sPeople(P) {
     if (!list.length) return `${noteRow}${out.length ? '' : '<p class="mb4-none">지금은 혼자예요</p>'}${outRow}`;
     return `${noteRow}${outRow}<ul class="mb4-ppl">${list.slice(0, 5).map((m) => {
         const w = waits(m.name);
-        return `<li class="mb4-pp${w ? ' wait' : ''}">${face(m.name, 22)}<span class="mb4-pp-n" title="${esc([m.name, m.tie].filter(Boolean).join(' · '))}">${esc(m.name)}</span>${m.heart != null ? `<span class="mb4-pp-h" aria-label="호감 ${m.heart}">${li('heart', 10)}${m.heart}</span>` : ''}<button class="mb4-chipbtn${w ? ' on' : ''}" data-who="${esc(m.name)}"${w ? ' data-wait="1"' : ''} aria-label="${esc(m.name)} ${w ? (wait.type === 'call' ? '전화 받기' : '답장하기') : '에게 말 걸기'}">${w ? (wait.type === 'call' ? '받기' : '답장') : '말 걸기'}</button></li>`;
+        return `<li class="mb4-pp${w ? ' wait' : ''}">${face(m.name, 22, true)}<span class="mb4-pp-n" title="${esc([m.name, m.tie].filter(Boolean).join(' · '))}">${esc(m.name)}</span>${m.heart != null ? `<span class="mb4-pp-h" aria-label="호감 ${m.heart}">${li('heart', 10)}${m.heart}</span>` : ''}<button class="mb4-chipbtn${w ? ' on' : ''}" data-who="${esc(m.name)}"${w ? ' data-wait="1"' : ''} aria-label="${esc(m.name)} ${w ? (wait.type === 'call' ? '전화 받기' : '답장하기') : '에게 말 걸기'}">${w ? (wait.type === 'call' ? '받기' : '답장') : '말 걸기'}</button></li>`;
     }).join('')}</ul>`;
 }
 function sTodo(P) {
@@ -355,7 +362,7 @@ function onClick(e) {
     if (rail) { e.stopPropagation(); reveal(rail.dataset.rail); seen(rail.dataset.rail); return; }
     const t = e.target.closest('[data-view]');
     if (t) openFrom = t.closest('.mb4-gl') ? 'gl' : t.closest('.mb4-dk') ? 'dk' : '';
-    if (t) { e.stopPropagation(); if (t.dataset.map) askMap(t.dataset.map); open(t.dataset.view); seen(t.dataset.view); return; }   // (the place line: the map opens inside where the story is)
+    if (t) { e.stopPropagation(); if (t.dataset.map) askMap(t.dataset.map); if (t.dataset.fname) PF.setFocus(t.dataset.fname); open(t.dataset.view); seen(t.dataset.view); return; }   // (the place line: the map opens inside where the story is)
     const m = e.target.closest('[data-more]');
     if (m) { const id = m.dataset.more; if (more.has(id)) more.delete(id); else more.add(id); if (E) draw(E); return; }
     const f = e.target.closest('[data-fold]');

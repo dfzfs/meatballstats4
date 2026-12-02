@@ -73,6 +73,7 @@
 .mbm-face-s { width: 28px; height: 28px; border-radius: 50%; font-size: 12px; }
 .mbm-face-xs { width: 20px; height: 20px; border-width: 1px; border-radius: 50%; font-size: 9px; } .mbm-face-xs.mbm-now { box-shadow: 0 0 0 1.5px var(--m-accent); }
 .mbm-face-cat { background: var(--m-surface); } .mbm-face-cat img { object-fit: contain; object-position: 50% 50%; padding: 3px; }
+.mbm-face-emo > span { font-size: 1.45em; font-weight: 400; line-height: 1; }
 .mbm-badge { position: absolute; right: 2px; bottom: 2px; display: grid; place-items: center; width: 18px; height: 18px; border: 1px solid var(--m-ink); border-radius: 50%; background: var(--m-surface); }
 .mbm-say { flex: 1; min-width: 0; padding: 6px 10px 8px; border: var(--m-bw) solid var(--m-ink); border-radius: 4px var(--m-r2) var(--m-r2) var(--m-r2); background: var(--m-tint); }
 .mbm-scene-me .mbm-say { flex: 0 1 auto; max-width: 84%; border-radius: var(--m-r2) 4px var(--m-r2) var(--m-r2); background: var(--m-fill); }
@@ -210,3 +211,12 @@
 body.mb4-hud-on #mbm-hud-launch { display: none !important; }
 /* 0.19 지시 */
 .mbm-keys-r{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:5px}.mbm-keys-r>.mbm-keys{margin-top:0}.mbm-rulechip.set{background:var(--m-fill)}.mbm-rulechip.on{background:var(--m-fill-2)}.mbm-rules{display:grid;gap:6px;margin-top:6px;padding:8px;border:1.2px dashed var(--m-line);border-radius:10px;background:var(--m-tint)}.mbm-rule{display:grid;grid-template-columns:1fr auto;gap:4px 6px;align-items:end}.mbm-rule>b{grid-column:1 / -1;font-size:var(--m-fs-s)}.mbm-rule>textarea{min-height:38px;margin:0;padding:5px 8px;border:1.2px solid var(--m-ink) !important;border-radius:8px;background:var(--m-surface,transparent);color:inherit;font:inherit;font-size:var(--m-fs-s);resize:vertical}
+
+/* 0.21 🎭 인물끼리 · 👀 관전 */
+.mbm-bub-who { display: block; font-size: .8em; opacity: .75; margin-bottom: 2px; }
+.mbm-castpick { display: grid; gap: 6px; margin-top: 8px; }
+.mbm-castpick-h { font-size: 12px; }
+.mbm-castpick > input { width: 100%; box-sizing: border-box; }
+.mbm-chip.on { background: var(--m-accent); color: var(--m-on-accent, #fff); border-color: var(--m-accent) !important; }
+.mbm-crowdlink { margin-top: 6px; }
+.mbm-watchrow { justify-content: flex-end; }

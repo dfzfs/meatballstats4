@@ -124,14 +124,16 @@ const moodOf = (m) => MOOD[String(m ?? '').toLowerCase()] ?? (m ? ['💭', Strin
 // else the first letter of the name.
 function frame(src, name, cls = '', mood = '') {
     const f = el('div', `mbm-face ${cls}`);
-    const letter = () => f.replaceChildren(el('span', '', (name || '?').trim().slice(0, 1)));
-    if (!src && !conpack()) { letter(); return f; }                  // no picture of their own and no 🐱 미트볼 콘팩: the first letter (no 미트볼 art)
+    // 0.20 an emoji set for them in 미트볼 4's 🙂 얼굴 stands in for a missing picture (before the mascot and the letter)
+    const emo = (() => { try { const e = globalThis.Meatball?.face?.(name)?.e; return typeof e === 'string' ? e : ''; } catch (x) { return ''; } })();
+    const letter = () => { f.classList.remove('mbm-face-cat'); f.classList.toggle('mbm-face-emo', !!emo); f.replaceChildren(el('span', '', emo || (name || '?').trim().slice(0, 1))); };
+    if (!src && (emo || !conpack())) { letter(); return f; }                  // no picture of their own and no 🐱 미트볼 콘팩: the first letter (no 미트볼 art)
     const url = src || `${IMG}${mascotFor(mood || 'neutral')}`;
     const i = el('img'); i.src = url; i.alt = ''; i.draggable = false;
     if (!src) f.classList.add('mbm-face-cat');
     i.addEventListener('error', letter, { once: true });
     // a 1-pixel placeholder is no picture: show the mascot instead
-    if (src) i.addEventListener('load', () => { if (i.naturalWidth <= 2) { if (!conpack()) { letter(); return; } f.classList.add('mbm-face-cat'); i.src = `${IMG}${mascotFor(mood || 'neutral')}`; } }, { once: true });
+    if (src) i.addEventListener('load', () => { if (i.naturalWidth <= 2) { if (emo || !conpack()) { letter(); return; } f.classList.add('mbm-face-cat'); i.src = `${IMG}${mascotFor(mood || 'neutral')}`; } }, { once: true });
     f.appendChild(i);
     return f;
 }
@@ -175,15 +177,18 @@ export function draw(v, h) {
             root.appendChild(d);
         }
     }
-    else if (v.type === 'text') {
+    else if (v.type === 'text' || v.watch) {
         const log = el('div', 'mbm-thread');
         v.log.forEach((m, i) => {
             const row = el('div', `mbm-msg${m.me ? ' mbm-mine' : ''}${i >= lastLen && lastLen >= 0 ? ' mbm-new' : ''}`);
             if (!m.me) row.appendChild(frame(v.faceOf(m, i), whoOf(m), 'mbm-face-s', m.mood));
-            row.appendChild(el('div', 'mbm-bubble', m.text)); log.appendChild(row);
+            const bub = el('div', 'mbm-bubble');
+            if (!m.me && (many || v.watch) && (i === 0 || v.log[i - 1].me || whoOf(m) !== whoOf(v.log[i - 1]))) bub.appendChild(el('b', 'mbm-bub-who', whoOf(m)));   // 0.21 who says it, when several do
+            if (v.watch && v.type !== 'text' && isMixed(m.text)) mixInto(bub, m.text); else bub.appendChild(document.createTextNode(m.text));
+            row.appendChild(bub); log.appendChild(row);
         });
         if (v.busy) { const row = el('div', 'mbm-msg'); const t = el('div', 'mbm-bubble mbm-typing'); t.append(el('i'), el('i'), el('i')); row.append(frame(v.face, v.who, 'mbm-face-s', v.mood), t); log.appendChild(row); }
-        if (!v.log.length) log.appendChild(el('p', 'mbm-hint', `${v.who}에게 보낼 문자를 써 보세요.`));
+        if (!v.log.length) log.appendChild(el('p', 'mbm-hint', v.watch ? `▶ 이어 보기를 누르면 ${(v.cast ?? [v.who]).join(', ')}의 대화가 시작돼요.` : `${v.who}에게 보낼 문자를 써 보세요.`));
         root.appendChild(log);
         setTimeout(() => { log.scrollTop = log.scrollHeight; }, 0);
     } else {
@@ -301,16 +306,16 @@ export function draw(v, h) {
         //   row 2  넣기 · 보내기 (two columns wide, filled)
         // A narrow card (a phone) stacks: the box on top, the five buttons in one row under it. Never a thin tall box.
         const lastMine = talky && v.log.length && v.log[v.log.length - 1].me;
-        const sendWord = () => (lastMine && !ta.value.trim() && !v.giving ? '답 받기' : '보내기');
+        const sendWord = () => (v.watch ? '이어 보기' : lastMine && !ta.value.trim() && !v.giving ? '답 받기' : '보내기');
         const send = el('button', 'mbm-btn mbm-btn-main mbm-send'); send.type = 'button'; send.disabled = !!v.busy;
         const sendT = el('span', '', sendWord()); send.append(sendT, ico('send', 13));
         send.title = lastMine ? '빈 칸으로 누르면 답만 받아요 (Enter)' : '보내기 (Enter)';
         ta.addEventListener('input', () => { sendT.textContent = sendWord(); });
-        const fire = (hold = false) => { const t = ta.value.trim(); if (!t && !v.giving) { if (lastMine && !hold) h.say('', 'say'); return; } draft = ''; ta.value = ''; h.say(t, 'say', { hold }); };
+        const fire = (hold = false) => { if (v.watch) { if (!hold) h.say('', 'say'); return; } const t = ta.value.trim(); if (!t && !v.giving) { if (lastMine && !hold) h.say('', 'say'); return; } draft = ''; ta.value = ''; h.say(t, 'say', { hold }); };
         const iconBtn = (name, label, on) => { const b = el('button', `mbm-btn mbm-ib${on ? ' on' : ''}`); b.type = 'button'; b.appendChild(ico(name, 15)); b.title = label; b.setAttribute('aria-label', label); return b; };
         // «넣기»: my line goes in without calling the AI — stack a few, then «보내기» (or «답 받기») asks for the answer
         let holdBtn = null;
-        if (talky) { holdBtn = el('button', 'mbm-btn mbm-hold', '넣기'); holdBtn.type = 'button'; holdBtn.disabled = !!v.busy; holdBtn.title = 'AI 답 없이 내 말만 넣어요'; holdBtn.addEventListener('click', () => fire(true)); }
+        if (talky && !v.watch) { holdBtn = el('button', 'mbm-btn mbm-hold', '넣기'); holdBtn.type = 'button'; holdBtn.disabled = !!v.busy; holdBtn.title = 'AI 답 없이 내 말만 넣어요'; holdBtn.addEventListener('click', () => fire(true)); }
         let editBtn = null;
         if (talky) { editBtn = iconBtn(editing ? 'check' : 'edit', editing ? '다 고쳤어요' : '고치기', editing); editBtn.dataset.b = 'edit'; editBtn.disabled = !!v.busy || !v.log.length; editBtn.setAttribute('aria-pressed', String(editing)); editBtn.addEventListener('click', () => { editing = !editing; draw(v, h); }); }
         send.addEventListener('click', () => fire(false));
@@ -321,7 +326,7 @@ export function draw(v, h) {
             bagBtn.addEventListener('click', () => { giftOpen = !giftOpen; draw(v, h); });
         }
         ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); fire(false); } e.stopPropagation(); });
-        const leaveWord = v.log.some((m) => m.me) ? '여기까지 하고 이야기로' : '소설에 맡기기';
+        const leaveWord = v.log.some((m) => m.me) || (v.watch && v.log.length) ? '여기까지 하고 이야기로' : '소설에 맡기기';
         const leave = iconBtn('book', leaveWord); leave.dataset.b = 'leave'; leave.disabled = !!v.busy;
         leave.addEventListener('click', h.leave);
         const pad = el('div', 'mbm-pad'), r1 = el('div', 'mbm-pad-r mbm-pad-i'), r2 = el('div', 'mbm-pad-r mbm-pad-m');
@@ -353,6 +358,7 @@ export function draw(v, h) {
                 wrap.appendChild(box);
             }
         } else wrap.appendChild(el('p', 'mbm-hint mbm-keys', 'Enter 보내기 · Shift+Enter 줄바꿈'));
+        if (v.watch) { ta.hidden = true; row.classList.add('mbm-watchrow'); wrap.querySelector('.mbm-keys').textContent = '👀 관전 중 · 이어 보기를 누를 때마다 다음 대사가 와요'; }
         root.appendChild(wrap);
     }
     show(root, fresh || !v.busy);
@@ -373,7 +379,29 @@ export function ask({ names = [], fallback = '', onPick }) {
     for (const [type, label] of [['talk', '말 걸기'], ['text', '문자 보내기'], ...(cfg().call ? [['call', '전화 걸기']] : [])]) { const b = el('button', 'mbm-btn mbm-btn-main'); b.append(ico(type, 13), el('span', '', label)); b.type = 'button'; b.addEventListener('click', () => { const n = input.value.trim(); if (!n) return; close(); onPick(type, n); }); row.appendChild(b); }
     root.appendChild(row);
     if (names.length > 1) { const chips = el('div', 'mbm-opts mbm-chips'); for (const n of names) { const b = el('button', 'mbm-chip', n); b.type = 'button'; b.addEventListener('click', () => { input.value = n; }); chips.appendChild(b); } root.appendChild(chips); }
+    // 0.21 🎭 인물끼리: two or more characters talk; the person speaks as one of them, or only watches
+    const more = el('button', 'mbm-link mbm-crowdlink', '🎭 인물끼리 대화'); more.type = 'button';
+    more.addEventListener('click', () => { more.remove(); root.appendChild(castPicker(names, onPick)); });
+    root.appendChild(more);
     show(root);
+}
+function castPicker(names, onPick) {
+    const box = el('div', 'mbm-castpick'), picked = [], me = { as: '', watch: true };
+    const who = el('div', 'mbm-opts mbm-chips'), mine = el('div', 'mbm-opts mbm-chips'), go = el('div', 'mbm-row');
+    const add = el('input'); add.type = 'text'; add.placeholder = '이름 더하기'; add.setAttribute('aria-label', '대화할 사람 더하기');
+    add.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); const t = add.value.trim(); if (t && !picked.includes(t)) { picked.push(t); if (!names.includes(t)) names = [...names, t]; } add.value = ''; paint(); } });
+    const paint = () => {
+        who.replaceChildren(...names.map((n) => { const b = el('button', `mbm-chip${picked.includes(n) ? ' on' : ''}`, n); b.type = 'button'; b.setAttribute('aria-pressed', String(picked.includes(n))); b.addEventListener('click', () => { const i = picked.indexOf(n); if (i >= 0) { picked.splice(i, 1); if (me.as === n) { me.as = ''; me.watch = true; } } else picked.push(n); paint(); }); return b; }));
+        const opt = (label, as, watch) => { const on = me.as === as && me.watch === watch; const b = el('button', `mbm-chip${on ? ' on' : ''}`, label); b.type = 'button'; b.setAttribute('aria-pressed', String(on)); b.addEventListener('click', () => { me.as = as; me.watch = watch; paint(); }); return b; };
+        mine.replaceChildren(opt('👀 관전', '', true), opt('나로 끼기', '', false), ...picked.map((n) => opt(`${n} 맡기`, n, false)));
+        const talkers = picked.filter((n) => n !== me.as), ok = talkers.length >= (me.watch ? 2 : 1);
+        go.replaceChildren(...[['talk', '대화'], ['text', '단톡']].map(([type, label]) => { const b = el('button', 'mbm-btn mbm-btn-main'); b.append(ico(type, 13), el('span', '', label)); b.type = 'button'; b.disabled = !ok; b.addEventListener('click', () => { close(); onPick(type, talkers[0], { cast: talkers, as: me.as, watch: me.watch }); }); return b; }));
+        hint.textContent = ok ? (me.watch ? '인물들끼리 말해요. ▶ 이어 보기로 다음 대사를 받아요.' : me.as ? `내가 ${me.as}(으)로 말해요.` : '나도 같이 끼어서 말해요.') : (me.watch ? '관전하려면 말할 사람을 둘 이상 골라 주세요.' : '나 말고 말할 사람을 한 명 이상 골라 주세요.');
+    };
+    const hint = el('p', 'mbm-hint');
+    box.append(el('b', 'mbm-castpick-h', '누가 말할까요?'), who, add, el('b', 'mbm-castpick-h', '나는'), mine, go, hint);
+    paint();
+    return box;
 }
 
 // A short list to pick one from (the quoted lines of a reply, when they cannot be underlined in the text itself).

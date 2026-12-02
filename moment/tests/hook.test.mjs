@@ -29,7 +29,7 @@ test('stickers: a reaction opens the next reply, or continues the same one', () 
     assert.ok(n.startsWith("{{user}}'s reaction to what just happened: startled. It is shown, not explained."));
     assert.ok(n.includes('Open the next reply with {{user}} reacting that way'));
     const c = CONT.react('hurt, quiet');
-    assert.ok(c.startsWith('[Continue the same reply from exactly where its text stops.]'));
+    assert.ok(c.startsWith('[Continue the same reply from exactly where its text stops, starting on a new paragraph.]'));
     assert.ok(c.includes('Continue with {{user}} reacting that way') && c.includes('Do not end this continuation with a moment block.'));
     const o = buildOptionsPrompt({ who: 'Mina' }, { lang: 'ko' });
     assert.ok(o.includes('speak to Mina') && o.includes('<moment type="talk" who="Mina">') && o.includes('Korean'));

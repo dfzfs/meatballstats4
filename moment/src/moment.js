@@ -1,7 +1,7 @@
 // The wiring: listens to the chat, arms the rule, runs a moment from its first line to the message that ends it.
 // Imported only while the master switch is on. shutdown() takes everything back out.
 import { cfg, conpack, saveCfg } from './cfg.js';
-import { ruleText, TYPES, parseMoment, hasMoment, stripMoment, buildRule, buildTurnPrompt, buildTranscript, AFTER, CONT, castOf, findQuotes, rollVerdict, HOOK, cutAtHook, STICKERS, REACT, buildOptionsPrompt, isMixed, splitMixed, MUST } from './parse.js';
+import { ruleText, TYPES, parseMoment, hasMoment, stripMoment, buildRule, buildTurnPrompt, buildTranscript, AFTER, CONT, castOf, findQuotes, rollVerdict, HOOK, cutAtHook, STICKERS, REACT, buildOptionsPrompt, isMixed, splitMixed, MUST, paraAt, asMe, meName } from './parse.js';
 import * as sheet from './sheet.js';
 import * as hud from './hud.js';
 import * as sprites from './sprites.js';
@@ -233,23 +233,27 @@ function avatarOf(who, strict = false) {
 // card's folder has one, else the card's own picture), and the person's own face when there is a picture of it.
 // The person's own picture: an expression picture under their name in the card's folder, else their persona picture.
 function myFace(mood = 'neutral') {
-    const c = ctx(), pic = sprites.pick(c.name1, mood || 'neutral', 0);
+    const c = ctx(), mine = pface(c.name1)?.img, pic = mine || sprites.pick(c.name1, mood || 'neutral', 0);
     if (pic) return pic;
     // the picture tags in the page are lazy-loaded placeholders, so build the address from the selected persona's file name
     try { const id = document.querySelector('#user_avatar_block .avatar-container.selected')?.dataset?.avatarId; return id ? c.getThumbnailUrl('persona', id) : ''; } catch (e) { return ''; }
 }
 // Several people: each face is looked up by that person's own name only (never someone else's picture); one person: as before.
+// 0.20 미트볼 4's 🙂 얼굴: a picture set there for this person comes first; someone with a face set there never borrows the
+// card's own picture (the card's character is someone else) — with no picture at all, the card shows that emoji.
+export const pface = (who) => { try { const p = globalThis.Meatball?.face?.(who); return p && typeof p === 'object' ? p : null; } catch (e) { return null; } };
 function faceFor(a, who, mood, seed) {
-    const many = (a.cast?.length ?? 0) > 1, n = who || a.who;
-    return sprites.pick(n, mood || 'neutral', seed, undefined, many) || avatarOf(n, many);
+    const many = (a.cast?.length ?? 0) > 1, n = who || a.who, p = pface(n);
+    if (p?.img) return p.img;
+    return sprites.pick(n, mood || 'neutral', seed, undefined, many) || avatarOf(n, many || !!p?.e);
 }
 const view = () => {
     const a = S.active;
     if (!a) return null;
     const c = ctx(), mood = a.mood || 'neutral';
-    const gifts = cfg().gift && (a.type === 'talk' || a.type === 'call') ? hud.items() : [];
-    return { ...a, rule: { all: String(cfg().rule ?? ''), mine: String(cfg().rules?.[a.who] ?? '') }, whoEdit: !!a.hook && !a.log.length, meter: cfg().warm && !['choice', 'roll'].includes(a.type) ? a.warm : null, max: Number(cfg().max) > 0 ? Number(cfg().max) : 0, bookHint: bookHint(), busy: S.busy, user: c.name1, mood, items: gifts, face: faceFor(a, a.who, mood, a.log.length), myFace: myFace(a.myMood),
-        faceOf: (m, i) => (m.me ? myFace(a.myMood) : faceFor(a, m.who, m.mood, i)), faceBy: (who, m, i) => faceFor(a, who, m, i) };
+    const gifts = cfg().gift && !a.watch && !a.as && (a.type === 'talk' || a.type === 'call') ? hud.items() : [];
+    return { ...a, rule: { all: String(cfg().rule ?? ''), mine: String(cfg().rules?.[a.who] ?? '') }, whoEdit: !!a.hook && !a.log.length, meter: cfg().warm && !a.watch && !['choice', 'roll'].includes(a.type) ? a.warm : null, max: Number(cfg().max) > 0 ? Number(cfg().max) : 0, bookHint: bookHint(), busy: S.busy, user: a.as || c.name1, mood, items: gifts, face: faceFor(a, a.who, mood, a.log.length), myFace: a.as ? faceFor(a, a.as, a.myMood) : myFace(a.myMood),
+        faceOf: (m, i) => (m.me ? (a.as ? faceFor(a, a.as, a.myMood, i) : myFace(a.myMood)) : faceFor(a, m.who, m.mood, i)), faceBy: (who, m, i) => faceFor(a, who, m, i) };
 };
 // 미트볼 4 and its 📘 설정집 app are on, but no book was built yet: say so once (building it is the person's own tap, one AI call)
 function bookHint() { const b = bookNow(); return b.on && !b.text && !cfg().bookHinted; }
@@ -277,18 +281,24 @@ function start(id) {
     arm(); sheet.pill(null); sheet.react(null); tellWaiting(null); marks(); hud.snap(); draw();
 }
 // Opened by hand: the person speaks (or texts) first.
-export function startByHand(type, who) {
+// 0.21 🎭 opt: { cast: [names], as: a character the person speaks as ('' = themselves), watch: only watching }
+export function startByHand(type, who, opt = {}) {
     if (!S.live || S.active || !who) return;
     S.parked = null;
-    S.active = { type, who, cast: [who], mesId: lastIndex(), turn: 0, skip: 0, gift: '', giving: '', ended: false, warm: 2, warm0: 2, question: '', mood: '', myMood: '', log: [], options: [], byHand: true };
+    const as = String(opt.as ?? '').trim(), watch = !!opt.watch;
+    const cast = [...new Set([who, ...(opt.cast ?? [])].map((x) => String(x ?? '').trim()).filter((x) => x && x !== as))];
+    if (!cast.length) return;
+    who = cast[0];
+    S.active = { type, who, cast, ...(as && !watch ? { as } : {}), ...(watch ? { watch: true } : {}), mesId: lastIndex(), turn: 0, skip: 0, gift: '', giving: '', ended: false, warm: 2, warm0: 2, question: '', mood: '', myMood: '', log: [], options: [], byHand: true };
     arm(); sheet.pill(null); sheet.react(null); hud.snap(); draw();
 }
 
 async function say(text, kind = 'say', opt = {}) {
     const a = S.active, t = String(text ?? '').trim();
     const talky = a && (a.type === 'talk' || a.type === 'text' || a.type === 'call');
-    const askOnly = !t && !a?.giving && talky && a.log.length && a.log[a.log.length - 1].me;   // nothing new typed: just ask for the answer
+    const askOnly = !t && !a?.giving && talky && (a.watch || (a.log.length && a.log[a.log.length - 1].me));   // (👀 관전: every call is «what next»)   // nothing new typed: just ask for the answer
     if (!a || S.busy || (!t && !a.giving && !askOnly)) return;
+    if (a.watch && t) return;                                       // (watching: nothing of mine goes in)
     if (a.type === 'choice') { await finish(t); return; }
     if (a.type === 'roll') { await roll(t); return; }
     const give = a.giving; a.giving = '';
@@ -297,7 +307,7 @@ async function say(text, kind = 'say', opt = {}) {
     if (opt.hold && talky) { draw(); return; }                       // «넣기»: kept in the talk, no call
     a.options = []; a.turn++;
     S.busy = true; draw();
-    const got = await askWhole(buildTurnPrompt(a, { max: Number(cfg().max) || 0, lang: cfg().lang, moods: sprites.moods(a.cast?.length > 1 ? '' : a.who), warm: !!cfg().warm, rule: rulesFor(a), opts: cfg().opts !== false }));
+    const got = await askWhole(buildTurnPrompt(a, { max: Number(cfg().max) || 0, lang: cfg().lang, moods: sprites.moods(a.cast?.length > 1 ? '' : a.who), warm: !!cfg().warm, rule: rulesFor(a), opts: cfg().opts !== false, crowd: !!cfg().crowd, present: present() }));
     const raw = got.raw;
     if (S.active !== a) return;                                   // closed or the chat changed while waiting (a newer talk keeps its own «busy»)
     S.busy = false;
@@ -327,6 +337,8 @@ async function roll(what) {
     await new Promise((r) => setTimeout(r, 1200));
     if (S.active === a) await finish(what);
 }
+// who is there now (미트볼 4's 🧭 장면 «with»), for 👥 단톡처럼: copies only
+function present() { try { const m = globalThis.Meatball; const w = m?.ready?.() && m.has?.('scene') ? m.state('scene')?.with : null; return Array.isArray(w) ? w.slice(0, 12) : []; } catch (e) { return []; } }
 // A message from the person, added to the chat the same way the send button does it.
 async function pushUser(text, after) {
     const c = ctx(), E = c.event_types;
@@ -366,12 +378,12 @@ async function resume(a, note, fallback) {
 async function finish(choice = '') {
     const a = S.active;
     if (!a || S.busy) return;
-    const pick = a.type === 'choice' || a.type === 'roll', said = pick ? !!choice : a.log.some((m) => m.me);
+    const pick = a.type === 'choice' || a.type === 'roll', said = pick ? !!choice : a.watch ? a.log.length > 0 : a.log.some((m) => m.me);
     S.active = null; markDone(a); sheet.close();
     if (!said) { pill(); arm(); return; }
-    const user = ctx().name1;
-    a.warmNet = cfg().warm ? (a.warm ?? 0) - (a.warm0 ?? 0) : 0;
-    hud.settleAfter(a);
+    const user = meName(a, ctx().name1);
+    a.warmNet = cfg().warm && !a.watch ? (a.warm ?? 0) - (a.warm0 ?? 0) : 0;
+    if (!a.as && !a.watch) hud.settleAfter(a);                       // (💗 호감 · gifts are the person's own character's)
     if (a.warmNet && !a.ended && !pick) toast(`분위기: ${a.warmNet > 0 ? '좋아짐 ↑' : '나빠짐 ↓'}`);
     if (a.type === 'roll') { const r = a.rolled ?? { n: 0, verdict: 'fail' }; await resume(a, CONT.roll(choice, r.verdict), `🎲 ${r.n} · ${choice}`); return; }
     await resume(a, a.type === 'choice' ? CONT.choice(choice) : CONT.said(a, user), a.type === 'choice' ? choice : buildTranscript(a, user));
@@ -380,7 +392,7 @@ async function finish(choice = '') {
 async function leave() {
     const a = S.active;
     if (!a || S.busy) return;
-    if (a.log.some((m) => m.me)) { await finish(); return; }      // something was already said: keep it
+    if (a.log.some((m) => m.me) || (a.watch && a.log.length)) { await finish(); return; }      // something was already said: keep it
     S.active = null; markDone(a, true); sheet.close();
     if (a.byHand) { arm(); pill(); return; }
     await resume(a, CONT.leave(), '');
@@ -418,7 +430,7 @@ async function suggest() {
     const a = S.active;
     if (!a || S.busy) return;
     S.busy = true; draw();
-    const { mo, why } = await askWhole(buildOptionsPrompt(a, { lang: cfg().lang, rule: rulesFor(a) }));
+    const { mo, why } = await askWhole(asMe(a, buildOptionsPrompt(a, { lang: cfg().lang, rule: rulesFor(a) })));
     if (S.active !== a) return;
     S.busy = false;
     if (mo?.options?.length) { a.options = mo.options; a.lastOptions = mo.options; } else toast(why === 'cut' ? FAIL.cut : '선택지를 받지 못했어요.', 'warning');
@@ -606,7 +618,20 @@ function tapReact(words) {
 function onChat() { S.parked = null; S.gen = false; sprites.load().then(arm); hud.refresh(); S.note = ''; S.redo = -1; S.active = null; S.busy = false; S.cool = 0; S.open = -1; if (S.once) once(''); S.react = ''; sheet.close(); arm(); pill(); setTimeout(marks, 300); }
 function onSwipe() { S.parked = null; if (S.active && !S.busy) { S.active = null; sheet.close(); } arm(); pill(); setTimeout(marks, 50); }
 
-const genDone = () => { S.gen = false; setTimeout(marks, 50); };
+const genDone = () => { S.gen = false; setTimeout(marks, 50); setTimeout(apart, 0); };
+// 0.20 the part written after a moment starts its own paragraph (only the newest reply, only when it was continued after one)
+function apart() {
+    try {
+        const c = ctx(), i = lastIndex(), m = c.chat[i], x = m?.extra?.mbm;
+        if (!isStory(m) || !x?.note || !Number.isInteger(x.cut)) return;
+        const r = paraAt(m.mes, x.cut);
+        if (r.mes === m.mes) return;
+        m.mes = r.mes; x.cut = r.cut;
+        if (Array.isArray(m.swipes) && Number.isInteger(m.swipe_id) && m.swipes[m.swipe_id] != null) m.swipes[m.swipe_id] = m.mes;
+        try { c.updateMessageBlock(i, m); } catch (e) { /* drawn next time */ }
+        Promise.resolve(c.saveChat()).catch(() => {});
+    } catch (e) { /* left as it is */ }
+}
 // a reply is being written right now. The application does not always say a generation ended (one that failed before it
 // began ends without a word), so the flag is believed only while its stop button shows (as 미트볼's own queue does)
 function writing() {

@@ -136,13 +136,18 @@ export function ruleText({ all = '', mine = '', who = '' } = {}) {
     const a = String(all ?? '').trim(), m = String(mine ?? '').trim();
     return [a ? `- In every exchange: ${a}` : '', m ? `- For how ${who || 'this person'} talks and acts (not how {{user}} talks): ${m}` : ''].filter(Boolean).join('\n');
 }
-export function buildTurnPrompt(a, { max = 0, lang = 'story', moods = [], warm = false, rule = '', opts = true } = {}) {
-    const text = a.type === 'text', last = max > 0 && a.turn >= max - 1, cast = castList(a), many = cast.length > 1;
-    const whoSays = many ? 'whoever would answer (one or two of them at most), each as "line: NAME | text | mood"' : `${a.who}'s next reply to {{user}}'s last line`;
-    const shape = text ? '1 to 3 short text messages, one per "line:", in texting style' : many ? '1 to 3 sentences of speech per person' : '1 to 3 sentences of speech in one "line:"';
+function turnPrompt(a, { max = 0, lang = 'story', moods = [], warm = false, rule = '', opts = true, crowd = false, present = [] } = {}) {
+    // 👥 단톡처럼 (0.20): anyone else who is there may cut in — face to face: the people in the scene; by text: a group chat
+    const open = !!crowd && a.type !== 'call';
+    const text = a.type === 'text', last = max > 0 && a.turn >= max - 1, cast = castList(a), many = cast.length > 1 || open;
+    const others = [...new Set((present ?? []).map((x) => String(x ?? '').trim()).filter((x) => x && !cast.includes(x)))].slice(0, 8);
+    const whoSays = open
+        ? `whoever would speak next — ${cast.join(', ')}, or anyone else ${text ? 'in this group chat' : 'who is there'}${others.length ? ` (${text ? 'also in the chat' : 'present'}: ${others.join(', ')})` : ''} who would naturally cut in. One to three speakers this turn, each as "line: NAME | text | mood"; they may answer each other, not only {{user}}. Bring in only people the story would have there`
+        : many ? 'whoever would answer (one or two of them at most), each as "line: NAME | text | mood"' : `${a.who}'s next reply to {{user}}'s last line`;
+    const shape = text ? (many ? '1 to 3 short text messages per speaker, one per "line:", in texting style' : '1 to 3 short text messages, one per "line:", in texting style') : many ? '1 to 3 sentences of speech per person' : '1 to 3 sentences of speech in one "line:"';
     const lineT = many ? `line: ${cast[0]} | … | mood` : 'line: …';
     return [
-        `[Pause the novel. This is a live exchange between {{user}} and ${cast.join(', ')}, ${how(a)}, at this point of the story.]`,
+        `[Pause the novel. This is a live ${open && text ? 'group chat' : 'exchange'} between {{user}} and ${cast.join(', ')}, ${how(a)}, at this point of the story.${open ? ` Others ${text ? 'in the chat' : 'who are there'} may join in freely.` : ''}]`,
         `Exchange so far:\n${said(a)}`,
         ...(String(rule ?? '').trim() ? [`{{user}}'s directions for this exchange (follow them, without mentioning them):\n${String(rule).trim()}`] : []),
         `Write ONLY ${whoSays}, in character and consistent with the story so far: ${shape}. ${STYLE[a.type] ?? STYLE.talk} No narration outside the line, nothing said or done by {{user}}.`,
@@ -153,6 +158,29 @@ export function buildTurnPrompt(a, { max = 0, lang = 'story', moods = [], warm =
         `If ${many ? 'one of them' : a.who} hands over an object or sends money in this reply, add "gift: <what>"; otherwise leave that line out.`,
         ...(warm ? [`Also judge how {{user}}'s last line landed with ${many ? 'them' : a.who}: "warm: +1" (it pleased or touched them), "warm: 0" (no change) or "warm: -1" (it put them off).`] : []),
         `Output exactly this and nothing else:\n<moment type="${a.type}" who="${a.who}">\n${lineT}\n${opts ? '1: …\n2: …\n3: …\n' : ''}${many ? '' : `${moodLine(moods).replace('NAME', a.who)}\n`}${youLine(moods)}\n${warm ? 'warm: 0\n' : ''}end: no\n</moment>`,
+    ].join('\n\n');
+}
+// 0.21 🎭 인물끼리: the person may speak as one of the story's characters (a.as) — every «{{user}}» in what is sent for
+// the exchange then names that character — or only watch (a.watch): the characters talk among themselves.
+export const asMe = (a, text) => (a?.as ? String(text).replaceAll('{{user}}', a.as) : String(text));
+export const meName = (a, user) => a?.as || user;
+export function buildTurnPrompt(a, o = {}) {
+    if (a?.watch) return watchPrompt(a, o);
+    return asMe(a, turnPrompt(a, o)) + (a?.as ? `\n\n(Here the person is playing ${a.as}: never write ${a.as}'s lines.)` : '');
+}
+// 👀 관전: nobody waits for the person; each call writes the next stretch of the characters' own exchange
+function watchPrompt(a, { lang = 'story', rule = '', crowd = false, present = [] } = {}) {
+    const cast = castList(a), text = a.type === 'text';
+    const others = [...new Set((present ?? []).map((x) => String(x ?? '').trim()).filter((x) => x && !cast.includes(x)))].slice(0, 8);
+    return [
+        `[Pause the novel. This is a live ${text ? 'group chat' : 'exchange'} between ${cast.join(', ')}, ${how(a)}, at this point of the story. {{user}} is not taking part; {{user}} only watches${text ? ' the chat' : ' from outside the scene'}, and nobody speaks to {{user}}.]`,
+        `Exchange so far:\n${a.log.length ? said(a) : '(it is about to begin)'}`,
+        ...(String(rule ?? '').trim() ? [`Directions for this exchange (follow them, without mentioning them):\n${String(rule).trim()}`] : []),
+        `Write ONLY the next 2 to 5 lines of it, in character and consistent with the story so far, each as "line: NAME | text | mood", the speakers taking turns as they naturally would${crowd ? `; anyone else ${text ? 'in the chat' : 'who is there'}${others.length ? ` (${others.join(', ')})` : ''} may cut in` : ''}. ${STYLE[a.type] ?? STYLE.talk} No narration outside the lines, nothing said or done by {{user}}.`,
+        ...(text ? [] : ['A thought in parentheses is the speaker\'s own inner voice: the others cannot hear it.']),
+        `Write the lines ${LANG[lang] ?? LANG.story}.`,
+        'If the exchange has reached a natural end (a goodbye, someone leaves, the matter is settled), write "end: yes"; otherwise "end: no".',
+        `Output exactly this and nothing else:\n<moment type="${a.type}" who="${a.who}">\nline: ${cast[0]} | … | mood\nline: ${cast[1] ?? cast[0]} | … | mood\nend: no\n</moment>`,
     ].join('\n\n');
 }
 // Starting an exchange by hand: {{user}} spoke (or texted) first.
@@ -179,28 +207,48 @@ export function buildTranscript(a, user) {
     if (a.gift) body.push(`(${a.who} → ${user}: ${a.gift})`);
     return [head, ...body].join('\n');
 }
+// 0.20 what the story wrote after a moment always opens a new paragraph: a continue is glued straight onto the text
+// (the asked line and the answer to it read as one person's paragraph otherwise). -> { mes, cut } (the same when nothing follows)
+export function paraAt(mes, cut) {
+    const s = String(mes ?? ''), at = Number.isInteger(cut) ? Math.max(0, Math.min(cut, s.length)) : -1;
+    if (at <= 0) return { mes: s, cut };
+    const head = s.slice(0, at).trimEnd(), tail = s.slice(at).replace(/^[ \t]*\n?[ \t]*\n?\s*/, '').trimStart();
+    if (!tail || !head) return { mes: s, cut };
+    return { mes: `${head}\n\n${tail}`, cut: head.length };
+}
 // A die for «roll»: 11 and up works, 8 to 10 barely, 7 and under fails.
 export const rollVerdict = (n) => (n >= 11 ? 'success' : n >= 8 ? 'close' : 'fail');
 const OUTCOME = { success: 'succeeds', close: 'barely works, at a cost', fail: 'fails' };
 // The moment is over: the SAME reply is continued. The exchange is handed over here and the story writes it in as prose,
 // so nothing is added to the chat as a separate message.
 const NOBLOCK = 'Do not end this continuation with a moment block.';
-const HEAD = '[Continue the same reply from exactly where its text stops.]';
+const HEAD = '[Continue the same reply from exactly where its text stops, starting on a new paragraph.]';
+function saidCont(a, user) {
+    const gave = a.log.filter((m) => m.me && m.give).map((m) => `({{user}} gave ${a.who}: ${m.give})`);
+    const first = a.skip ? a.log[a.skip - 1]?.text : '';
+    return [
+        HEAD,
+        `Right at that point, this exchange took place between {{user}} and ${castList(a).join(', ')}, ${how(a)}:`,
+        a.log.map((m) => lineOfLog(a, m, user)).join('\n') + (a.gift ? `\n(${a.who} gave ${user}: ${a.gift})` : '') + (gave.length ? `\n${gave.join('\n')}` : ''),
+        `First write this exchange into the novel as prose, in the novel's own language and voice: every line in order, faithful in meaning and tone (translate where needed), with only light beats between the lines.${first ? ` The lines up to "${first}" are already in the text; do not repeat them.` : ''} Do not add lines that were not said and do not change what was agreed. Then carry the story on from there as usual.`,
+        ...(kinds(a) ? ['In the lines above, text *between asterisks* is something done and text (in parentheses) is an unspoken thought of the one whose line it is. Render actions as narration and thoughts as that person\'s inner voice — never as speech, and nobody hears or answers another\'s thoughts.'] : []),
+        'Start a new paragraph (a blank line) every time the speaker changes: a line of {{user}} never shares a paragraph with another person\'s line.',
+        ...(a.warmNet ? [`Over this exchange ${castList(a).join(' and ')} ${a.warmNet > 0 ? 'warmed to' : 'cooled toward'} {{user}}; let that show in what follows, without stating it outright.`] : []),
+        NOBLOCK,
+    ].join('\n');
+}
+function watchCont(a) {
+    return [
+        HEAD,
+        `Right at that point, this exchange took place between ${castList(a).join(', ')}, ${how(a)}; {{user}} was not part of it:`,
+        a.log.map((m) => lineOfLog(a, m)).join('\n'),
+        'First write this exchange into the novel as prose, in the novel\'s own language and voice: every line in order, faithful in meaning and tone (translate where needed), with only light beats between the lines. Do not add lines that were not said. Then carry the story on from there as usual.',
+        'Start a new paragraph (a blank line) every time the speaker changes.',
+        NOBLOCK,
+    ].join('\n');
+}
 export const CONT = {
-    said: (a, user) => {
-        const gave = a.log.filter((m) => m.me && m.give).map((m) => `({{user}} gave ${a.who}: ${m.give})`);
-        const first = a.skip ? a.log[a.skip - 1]?.text : '';
-        return [
-            HEAD,
-            `Right at that point, this exchange took place between {{user}} and ${castList(a).join(', ')}, ${how(a)}:`,
-            a.log.map((m) => lineOfLog(a, m, user)).join('\n') + (a.gift ? `\n(${a.who} gave ${user}: ${a.gift})` : '') + (gave.length ? `\n${gave.join('\n')}` : ''),
-            `First write this exchange into the novel as prose, in the novel's own language and voice: every line in order, faithful in meaning and tone (translate where needed), with only light beats between the lines.${first ? ` The lines up to "${first}" are already in the text; do not repeat them.` : ''} Do not add lines that were not said and do not change what was agreed. Then carry the story on from there as usual.`,
-            ...(kinds(a) ? ['In the lines above, text *between asterisks* is something done and text (in parentheses) is an unspoken thought of the one whose line it is. Render actions as narration and thoughts as that person\'s inner voice — never as speech, and nobody hears or answers another\'s thoughts.'] : []),
-            'Start a new paragraph (a blank line) every time the speaker changes: a line of {{user}} never shares a paragraph with another person\'s line.',
-            ...(a.warmNet ? [`Over this exchange ${castList(a).join(' and ')} ${a.warmNet > 0 ? 'warmed to' : 'cooled toward'} {{user}}; let that show in what follows, without stating it outright.`] : []),
-            NOBLOCK,
-        ].join('\n');
-    },
+    said: (a, user) => (a?.watch ? watchCont(a) : asMe(a, saidCont(a, user))),
     choice: (what) => `${HEAD}\n{{user}} decides: "${what}"\nWrite {{user}} doing exactly that, in the novel's own language and voice, then carry the story on as usual. ${NOBLOCK}`,
     roll: (what, verdict) => `${HEAD}\n{{user}} tries: "${what}"\nThe attempt ${OUTCOME[verdict] ?? OUTCOME.fail}. Write that outcome; do not reverse it. Use the novel's own language and voice, then carry the story on as usual. ${NOBLOCK}`,
     leave: () => `${HEAD}\nWrite {{user}}'s own answer or decision yourself, in the novel's usual voice, and carry the story on. ${NOBLOCK}`,

@@ -266,11 +266,11 @@ test('panel: someone waiting in 「미트볼 순간」 — a dot on 사람, 「�
     panel.setOpen(true);
     const rows = [...d.querySelectorAll('#mb4-panel [data-sec="people"] .mb4-pp')];
     assert.deepEqual(rows.map((r) => r.querySelector('.mb4-pp-n').textContent), ['미루', '도윤']);
-    assert.deepEqual(rows.map((r) => r.querySelector('button').textContent), ['답장', '말 걸기']);
+    assert.deepEqual(rows.map((r) => r.querySelector('.mb4-chipbtn').textContent), ['답장', '말 걸기']);
     const got = [];
     d.addEventListener('mbm:open', (e) => got.push(['open', e.detail.who]));
     d.addEventListener('mb4:talk', (e) => { got.push(['talk', e.detail.who]); e.preventDefault(); });
-    click(rows[0].querySelector('button')); click(rows[1].querySelector('button'));
+    click(rows[0].querySelector('.mb4-chipbtn')); click(rows[1].querySelector('.mb4-chipbtn'));
     assert.deepEqual(got, [['open', '미루'], ['talk', '도윤']]);
     panel.unmount();
 });

@@ -45,6 +45,7 @@
 .mb4-ava .mb4-pic { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .mb4-ava-pack { background: var(--mb-surface); } .mb4-ava-pack .mb4-pic { object-fit: contain; object-position: center; transform: scale(1.12); }
 .mb4-ava-cat { background: var(--mb-fill); }
+.mb4-ava-btn { padding: 0; cursor: pointer; color: inherit; font-family: inherit; } .mb4-ava-emo { line-height: 1; }
 .mb4-slot { position: relative; display: inline-grid; place-items: center; flex: none; width: 26px; height: 26px; border: var(--mb-bw) solid var(--mb-ink) !important; border-radius: var(--mb-r1); background: var(--mb-tint); }
 .mb4-slot:hover { background: var(--mb-fill); }
 .mb4-slot > i { position: absolute; right: -4px; bottom: -4px; min-width: 13px; padding: 0 2px; border: 1px solid var(--mb-ink); border-radius: 999px; background: var(--mb-surface); font-size: 9px; font-style: normal; font-weight: 700; line-height: 11px; text-align: center; }

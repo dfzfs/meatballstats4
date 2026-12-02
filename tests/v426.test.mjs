@@ -13,7 +13,7 @@ function fakeST(es) {
 }
 
 test('4.26: version, the bundle sits in moment/ with no manifest of its own, pictures come from 미트볼\'s img/', () => {
-    assert.match(JSON.parse(read('manifest.json')).version, /^4\.26\./);
+    assert.match(JSON.parse(read('manifest.json')).version, /^4\.2[6-9]\./);
     assert.ok(existsSync(new URL('../moment/index.js', import.meta.url)));
     assert.equal(existsSync(new URL('../moment/manifest.json', import.meta.url)), false);
     const sheet = read('moment/src/sheet.js');
@@ -50,7 +50,7 @@ test('its settings page is drawn in 미트볼\'s window with 미트볼\'s switch
     const kit = await import('../src/ui/kit.js');
     const body = document.createElement('div');
     M.drawSettings(body, kit);
-    assert.equal(body.querySelectorAll('.mb4-sw input[data-mbm]').length, 13);
+    assert.equal(body.querySelectorAll('.mb4-sw input[data-mbm]').length, 14);
     assert.equal(body.querySelector('select[data-mbm="profile"]').options.length, 2);
     assert.equal(body.querySelector('[data-mbm="on"]'), null, '마켓 is the switch');
     const talk = body.querySelector('[data-mbm="talk"]');

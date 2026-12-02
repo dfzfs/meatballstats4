@@ -7,6 +7,7 @@ import { ctx, cfg, saveCfg, store, saveChat, holdSaves, names, cardKey, hasChat,
 import { fingerprint, isReply, body, hasTail, withTail } from '../core/text.js';
 import { BUILTIN } from '../apps/catalog.js';
 import { hideDrawn } from './tailhide.js';
+import * as PF from '../ui/pfaces.js';
 
 const IN_CHAT = 1, SYSTEM = 0;
 const SLOT = { state: { key: `${KEY}_state`, depth: 1 }, now: { key: `${KEY}_now`, depth: 0 } };
@@ -429,6 +430,8 @@ function publish() {
         has: (id) => engine.reg.has(id),
         state: (id) => engine.state(id),
         conpack: () => cfg().conpack === true,
+        // 4.27 🙂 얼굴 set for this person on this card: { e, img } or null (a copy)
+        face: (name) => { try { const p = PF.get(name); return p ? { ...p } : null; } catch (e) { return null; } },
     });
 }
 

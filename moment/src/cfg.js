@@ -1,6 +1,6 @@
 // Saved settings (shared by the entry file and the lazily loaded parts).
 export const KEY = 'meatball_moment';
-const DEFAULTS = Object.freeze({ on: false, talk: true, text: true, choice: true, call: true, roll: false, gift: true, cut: true, warm: true, freq: 'often', max: 0, cool: 1, hud: true, react: true, lang: 'ko', ask: true, profile: '', must: false, note: true, opts: true });
+const DEFAULTS = Object.freeze({ on: false, talk: true, text: true, choice: true, call: true, roll: false, gift: true, cut: true, warm: true, freq: 'often', max: 0, cool: 1, hud: true, react: true, lang: 'ko', ask: true, profile: '', must: false, note: true, opts: true, crowd: false });
 const ctx = () => globalThis.SillyTavern.getContext();
 export function cfg() {
     const es = ctx().extensionSettings;
